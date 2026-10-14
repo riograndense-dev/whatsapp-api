@@ -37,6 +37,9 @@ export class BaileysProvider extends MessagingProvider {
       const socket = baileys.default({
         auth: state,
         logger: providerLogger,
+        // Keep Baileys' rotation interval aligned with the expiry exposed by
+        // the API so the frontend never receives an already invalid QR.
+        qrTimeout: this.qrTtlMs,
         markOnlineOnConnect: false,
         syncFullHistory: false,
         generateHighQualityLinkPreview: false
@@ -66,6 +69,7 @@ export class BaileysProvider extends MessagingProvider {
       status: this.status,
       connectedAt: this.connectedAt,
       qrAvailable: Boolean(this.qr),
+      qrExpiresAt: this.qr?.expiresAt ?? null,
       lastErrorCode: this.lastErrorCode
     }
   }
@@ -75,12 +79,32 @@ export class BaileysProvider extends MessagingProvider {
     return this.qr ? { ...this.qr } : null
   }
 
-  async sendText() {
-    throw new Error('Message sending belongs to implementation stage 3')
-  }
+  async sendText(phone, text) {
+    if (this.status !== 'connected' || !this.socket) {
+      const error = new Error('Baileys provider is disconnected')
+      error.code = 'PROVIDER_DISCONNECTED'
+      throw error
+    }
 
-  async sendDocument() {
-    throw new Error('Document sending belongs to implementation stage 3')
+    const recipients = await this.socket.onWhatsApp(phone)
+    const recipient = recipients?.find(({ exists }) => exists)
+    if (!recipient?.jid) {
+      const error = new Error('Recipient is not registered on WhatsApp')
+      error.code = 'RECIPIENT_NOT_ON_WHATSAPP'
+      throw error
+    }
+
+    const result = await this.socket.sendMessage(recipient.jid, { text })
+    if (!result?.key?.id) {
+      const error = new Error('WhatsApp did not confirm the message submission')
+      error.code = 'SEND_NOT_CONFIRMED'
+      throw error
+    }
+
+    return {
+      providerMessageId: result.key.id,
+      sentAt: new Date().toISOString()
+    }
   }
 
   async disconnect() {
@@ -106,10 +130,15 @@ export class BaileysProvider extends MessagingProvider {
     if (socket !== this.socket) return
 
     if (update.qr) {
+      const now = Date.now()
       this.qr = {
         value: update.qr,
-        expiresAt: new Date(Date.now() + this.qrTtlMs).toISOString()
+        issuedAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + this.qrTtlMs).toISOString()
       }
+      // A fresh QR means the socket is healthy and waiting for the operator.
+      // Do not expose a timeout from the previous connection attempt.
+      this.lastErrorCode = null
       this.#setStatus('awaiting_qr')
     }
 
@@ -124,6 +153,8 @@ export class BaileysProvider extends MessagingProvider {
     if (update.connection === 'close') {
       const reason = disconnectReason(update.lastDisconnect?.error)
       const reconnectable = !TERMINAL_DISCONNECT_REASONS.has(reason)
+
+      this.logger.warn({ reason, reconnectable }, 'WhatsApp connection closed')
 
       this.lastErrorCode = reason
       this.connectedAt = null

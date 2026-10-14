@@ -7,11 +7,9 @@ const PROVIDERS = new Set(['mock', 'baileys'])
 
 function integer(value, name, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
   const parsed = Number(value)
-
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
     throw new Error(`${name} must be an integer between ${min} and ${max}`)
   }
-
   return parsed
 }
 
@@ -22,55 +20,69 @@ function boolean(value, name) {
   throw new Error(`${name} must be "true" or "false"`)
 }
 
+function timeZone(value) {
+  try {
+    new Intl.DateTimeFormat('pt-BR', { timeZone: value }).format()
+    return value
+  } catch {
+    throw new Error('COMPANY_TIMEZONE must be a valid IANA time zone')
+  }
+}
+
+function publicUrl(value, nodeEnv) {
+  try {
+    const url = new URL(value)
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error()
+    if (nodeEnv === 'production' && url.protocol !== 'https:') {
+      throw new Error('PUBLIC_BASE_URL must use HTTPS in production')
+    }
+    return url.toString().replace(/\/$/, '')
+  } catch (error) {
+    if (error.message === 'PUBLIC_BASE_URL must use HTTPS in production') throw error
+    throw new Error('PUBLIC_BASE_URL must be a valid HTTP(S) URL')
+  }
+}
+
 export function loadConfig(env = process.env) {
   const nodeEnv = env.NODE_ENV ?? 'development'
   const logLevel = env.LOG_LEVEL ?? 'info'
-  const messagingProvider = env.MESSAGING_PROVIDER ?? 'mock'
-  const serviceToken = env.SERVICE_API_TOKEN || null
-  const adminToken = env.ADMIN_API_TOKEN || null
+  const provider = env.MESSAGING_PROVIDER ?? 'mock'
+  const foreignSecretKey = env.FOREGIN_SECRET_KEY || null
+  const port = integer(env.PORT ?? '3000', 'PORT', { min: 1, max: 65535 })
 
   if (!ENVIRONMENTS.has(nodeEnv)) {
     throw new Error(`NODE_ENV must be one of: ${[...ENVIRONMENTS].join(', ')}`)
   }
-
   if (!LOG_LEVELS.has(logLevel)) {
     throw new Error(`LOG_LEVEL must be one of: ${[...LOG_LEVELS].join(', ')}`)
   }
-
-  if (!PROVIDERS.has(messagingProvider)) {
+  if (!PROVIDERS.has(provider)) {
     throw new Error(`MESSAGING_PROVIDER must be one of: ${[...PROVIDERS].join(', ')}`)
   }
-
-  if (serviceToken && adminToken && serviceToken === adminToken) {
-    throw new Error('SERVICE_API_TOKEN and ADMIN_API_TOKEN must be different')
-  }
-
-  if (nodeEnv === 'production') {
-    const tokens = [serviceToken, adminToken]
-    const invalidToken = tokens.some((token) => !token || token.length < 32 || token.startsWith('change-this-'))
-    if (invalidToken) {
-      throw new Error('Production requires distinct service and admin tokens with at least 32 characters')
-    }
+  if (nodeEnv === 'production' && (!foreignSecretKey || foreignSecretKey.length < 32)) {
+    throw new Error('Production requires FOREGIN_SECRET_KEY with at least 32 characters')
   }
 
   return Object.freeze({
     serviceName: env.SERVICE_NAME ?? 'whatsapp-financial-api',
     nodeEnv,
     host: env.HOST ?? '0.0.0.0',
-    port: integer(env.PORT ?? '3000', 'PORT', { min: 1, max: 65535 }),
+    port,
+    publicBaseUrl: publicUrl(env.PUBLIC_BASE_URL ?? `http://localhost:${port}`, nodeEnv),
     logLevel,
     swaggerEnabled: boolean(env.SWAGGER_ENABLED ?? 'true', 'SWAGGER_ENABLED'),
-    auth: Object.freeze({
-      serviceToken,
-      adminToken
-    }),
+    companyTimeZone: timeZone(env.COMPANY_TIMEZONE ?? 'America/Sao_Paulo'),
+    maxClientsPerRequest: integer(
+      env.MAX_CLIENTS_PER_REQUEST ?? '100',
+      'MAX_CLIENTS_PER_REQUEST',
+      { min: 1, max: 1000 }
+    ),
+    auth: Object.freeze({ foreignSecretKey }),
     messaging: Object.freeze({
-      provider: messagingProvider,
+      provider,
       autoConnect: boolean(env.MESSAGING_AUTO_CONNECT ?? 'true', 'MESSAGING_AUTO_CONNECT'),
-      realSendEnabled: boolean(env.REAL_SEND_ENABLED ?? 'false', 'REAL_SEND_ENABLED'),
-      complianceApproved: boolean(env.COMPLIANCE_APPROVED ?? 'false', 'COMPLIANCE_APPROVED'),
       sessionDirectory: resolve(env.BAILEYS_AUTH_DIRECTORY ?? '.data/baileys-auth'),
-      qrTtlMs: integer(env.QR_TTL_MS ?? '60000', 'QR_TTL_MS', { min: 10000 }),
+      qrTtlMs: integer(env.QR_TTL_MS ?? '20000', 'QR_TTL_MS', { min: 10000, max: 60000 }),
       reconnect: Object.freeze({
         baseDelayMs: integer(env.RECONNECT_BASE_DELAY_MS ?? '1000', 'RECONNECT_BASE_DELAY_MS', { min: 100 }),
         maxDelayMs: integer(env.RECONNECT_MAX_DELAY_MS ?? '30000', 'RECONNECT_MAX_DELAY_MS', { min: 100 }),

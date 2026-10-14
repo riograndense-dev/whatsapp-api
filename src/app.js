@@ -6,8 +6,10 @@ import { registerAuth } from './plugins/auth.js'
 import { registerErrorHandlers } from './plugins/errors.js'
 import { registerSwagger } from './plugins/swagger.js'
 import { createMessagingProvider } from './providers/provider-factory.js'
+import messageRoutes from './routes/message.js'
 import sessionRoutes from './routes/session.js'
 import systemRoutes from './routes/system.js'
+import { MessageService } from './services/message-service.js'
 import { SessionService } from './services/session-service.js'
 
 export async function buildApp(options = {}) {
@@ -17,9 +19,7 @@ export async function buildApp(options = {}) {
     redact: {
       paths: [
         'req.headers.authorization',
-        'req.headers["x-api-key"]',
-        'request.headers.authorization',
-        'request.headers["x-api-key"]'
+        'request.headers.authorization'
       ],
       censor: '[REDACTED]'
     }
@@ -38,16 +38,20 @@ export async function buildApp(options = {}) {
   app.decorate('readinessChecks', new Map())
 
   registerErrorHandlers(app)
-  registerAuth(app)
+  await registerAuth(app)
 
   const messagingProvider = options.messagingProvider ?? await createMessagingProvider(config, app.log)
-  const sessionService = new SessionService({
+  const sessionService = new SessionService({ provider: messagingProvider, config, logger: app.log })
+  const messageService = new MessageService({
     provider: messagingProvider,
-    config,
-    logger: app.log
+    timeZone: config.companyTimeZone,
+    logger: app.log,
+    clock: options.clock
   })
+
   app.decorate('messagingProvider', messagingProvider)
   app.decorate('sessionService', sessionService)
+  app.decorate('messageService', messageService)
   app.addHook('onReady', () => sessionService.start())
   app.addHook('onClose', () => sessionService.stop())
 
@@ -59,6 +63,7 @@ export async function buildApp(options = {}) {
   await registerSwagger(app, config)
   await app.register(systemRoutes)
   await app.register(sessionRoutes, { prefix: '/api/v1/session' })
+  await app.register(messageRoutes, { prefix: '/api/v1/messages' })
 
   return app
 }

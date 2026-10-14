@@ -9,23 +9,22 @@ export async function registerSwagger(app, config) {
       openapi: '3.0.3',
       info: {
         title: 'WhatsApp Financial Messaging API',
-        description: 'Microsserviço de comunicação financeira. Envios reais permanecem desabilitados até aprovação operacional e de conformidade.',
-        version: '0.1.0'
+        description: 'API para envio de lembretes e avisos financeiros exclusivamente por texto.',
+        version: '1.0.0'
       },
       components: {
         securitySchemes: {
           bearerAuth: {
             type: 'http',
             scheme: 'bearer',
-            bearerFormat: 'opaque service token'
+            bearerFormat: 'JWT (HS256)'
           }
         }
       },
       tags: [
         { name: 'system', description: 'Estado operacional do serviço' },
         { name: 'session', description: 'Sessão do provedor de mensagens' },
-        { name: 'campaigns', description: 'Campanhas e destinatários' },
-        { name: 'messages', description: 'Mensagens individuais' }
+        { name: 'messages', description: 'Envio de mensagens financeiras de texto' }
       ]
     }
   })

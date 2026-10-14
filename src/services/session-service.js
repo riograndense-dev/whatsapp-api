@@ -1,4 +1,5 @@
 import { AppError } from '../utils/app-error.js'
+import QRCode from 'qrcode'
 
 export function computeBackoff(attempt, baseDelayMs, maxDelayMs) {
   return Math.min(baseDelayMs * (2 ** attempt), maxDelayMs)
@@ -37,27 +38,37 @@ export class SessionService {
 
   getStatus() {
     const providerStatus = this.provider.getStatus()
-    const sendingEnabled = providerStatus.status === 'connected' &&
-      providerStatus.provider !== 'mock' &&
-      this.config.messaging.realSendEnabled &&
-      this.config.messaging.complianceApproved
 
     return {
       ...providerStatus,
+      qrExpiresAt: providerStatus.qrExpiresAt ?? null,
       reconnectAttempt: this.reconnectAttempt,
       nextReconnectAt: this.nextReconnectAt,
-      realSendEnabled: this.config.messaging.realSendEnabled,
-      complianceApproved: this.config.messaging.complianceApproved,
-      sendingEnabled
+      sendingEnabled: providerStatus.status === 'connected'
     }
   }
 
-  getQrCode() {
-    const qr = this.provider.getQrCode()
-    if (!qr) {
-      throw new AppError(404, 'QR_NOT_AVAILABLE', 'No active QR code is available')
-    }
-    return { qr: qr.value, expiresAt: qr.expiresAt }
+  async getQrCode(imageUrl) {
+    const qr = this.#getActiveQr()
+
+    const qrDataUrl = await QRCode.toDataURL(qr.value, {
+      errorCorrectionLevel: 'L',
+      margin: 4,
+      width: 512
+    })
+
+    return { qr: qr.value, qrDataUrl, imageUrl, expiresAt: qr.expiresAt }
+  }
+
+  async getQrImage() {
+    const qr = this.#getActiveQr()
+    const image = await QRCode.toBuffer(qr.value, {
+      type: 'png',
+      errorCorrectionLevel: 'L',
+      margin: 4,
+      width: 512
+    })
+    return { image, expiresAt: qr.expiresAt }
   }
 
   async reconnect() {
@@ -93,6 +104,8 @@ export class SessionService {
   #handleStatus(status) {
     if (status.status === 'connected') {
       this.reconnectAttempt = 0
+      this.#clearReconnectTimer()
+    } else if (status.status === 'awaiting_qr') {
       this.#clearReconnectTimer()
     }
   }
@@ -130,5 +143,13 @@ export class SessionService {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
     this.reconnectTimer = null
     this.nextReconnectAt = null
+  }
+
+  #getActiveQr() {
+    const qr = this.provider.getQrCode()
+    if (!qr) {
+      throw new AppError(404, 'QR_NOT_AVAILABLE', 'No active QR code is available')
+    }
+    return qr
   }
 }

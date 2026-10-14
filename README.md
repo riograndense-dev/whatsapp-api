@@ -1,10 +1,10 @@
 # WhatsApp Financial Messaging API
 
-Base do microsserviço descrito em [`todo.md`](todo.md). Esta versão implementa as Etapas 1 e 2 e não envia mensagens.
+API Fastify que conecta ao WhatsApp pelo adaptador experimental Baileys e envia uma mensagem financeira de texto por cliente. O texto é montado conforme as faturas estejam vencidas, a vencer ou nas duas situações.
 
 ## Executar
 
-Requer Node.js LTS.
+Requer uma versão LTS suportada do Node.js.
 
 ```bash
 npm install
@@ -13,18 +13,56 @@ npm test
 npm run dev
 ```
 
-No Windows PowerShell, use `Copy-Item .env.example .env` no lugar de `cp`.
+No PowerShell, use `Copy-Item .env.example .env`.
 
-- API: `http://localhost:3000`
-- Swagger UI: `http://localhost:3000/docs`
-- Liveness: `GET /health`
-- Readiness: `GET /ready`
-- Estado da sessão: `GET /api/v1/session/status`
-- QR administrativo: `GET /api/v1/session/qr`
-- Reconexão administrativa: `POST /api/v1/session/reconnect`
+Configure obrigatoriamente `FOREGIN_SECRET_KEY`. Toda rota em `/api/v1` exige `Authorization: Bearer <jwt>`, e o JWT deve estar assinado com HS256 usando esse segredo.
 
-As rotas de sessão usam `Authorization: Bearer <token>`. Configure tokens diferentes em `SERVICE_API_TOKEN` e `ADMIN_API_TOKEN`. O token administrativo herda acesso de serviço.
+Para desenvolvimento sem WhatsApp, defina `MESSAGING_PROVIDER=mock`. Para conectar pelo Baileys, use `MESSAGING_PROVIDER=baileys`, consulte o QR em `GET /api/v1/session/qr` e acompanhe a conexão em `GET /api/v1/session/status`.
 
-O provedor padrão é `mock`. Para testar a vinculação experimental com Baileys, defina `MESSAGING_PROVIDER=baileys`; os dados autenticados ficam no diretório privado configurado por `BAILEYS_AUTH_DIRECTORY`. Mesmo conectado, o serviço não envia mensagens nesta etapa e `REAL_SEND_ENABLED` permanece `false`.
+## Vincular o WhatsApp por QR Code
 
-As decisões, os limites de responsabilidade e os contratos planejados estão em [`docs/architecture.md`](docs/architecture.md).
+1. Inicie a API com `MESSAGING_PROVIDER=baileys` e `MESSAGING_AUTO_CONNECT=true`.
+2. Consulte `GET /api/v1/session/status` com um JWT válido.
+3. Quando o estado for `awaiting_qr`, consulte `GET /api/v1/session/qr` e atualize a imagem sempre que `qrExpiresAt` mudar.
+4. Renderize `qrDataUrl` ou busque o PNG no endereço retornado em `imageUrl`, sempre com o Bearer JWT.
+5. Leia o QR em **WhatsApp > Aparelhos conectados > Conectar um aparelho**.
+6. Aguarde o estado `connected` antes de enviar mensagens.
+
+As credenciais ficam no diretório privado configurado por `BAILEYS_AUTH_DIRECTORY`, permitindo reutilizar a sessão depois de reiniciar. Consulte [qrcode_authentication.md](docs/qrcode_authentication.md) para expiração, polling, reconexão e segurança.
+
+## Enviar mensagens
+
+`POST /api/v1/messages/send`
+
+```json
+{
+  "clientes": [
+    {
+      "nome": "João da Silva",
+      "celular": "5555999999999",
+      "faturas": [
+        {
+          "dataVencimento": "2026-09-15",
+          "valor": 350.50
+        },
+        {
+          "dataVencimento": "2026-10-20",
+          "valor": 125.00
+        }
+      ]
+    }
+  ]
+}
+```
+
+A API valida todo o lote antes do primeiro envio. Cada cliente recebe exatamente uma mensagem consolidada. A resposta usa:
+
+- `200` quando todos os envios foram confirmados pelo provedor;
+- `207` quando alguns clientes falharam e outros foram enviados;
+- `401` para JWT ausente, inválido, expirado ou com assinatura incorreta;
+- `422` para celular ou dados inválidos;
+- `503` quando o segredo ou a conexão do provedor não está disponível.
+
+Swagger UI: `http://localhost:3000/docs`.
+
+O contrato destinado ao frontend está em [`docs/frontend_context.md`](docs/frontend_context.md).

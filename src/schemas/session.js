@@ -12,11 +12,10 @@ const sessionStatusResponse = {
     'status',
     'connectedAt',
     'qrAvailable',
+    'qrExpiresAt',
     'lastErrorCode',
     'reconnectAttempt',
     'nextReconnectAt',
-    'realSendEnabled',
-    'complianceApproved',
     'sendingEnabled'
   ],
   properties: {
@@ -27,18 +26,16 @@ const sessionStatusResponse = {
     },
     connectedAt: nullableString,
     qrAvailable: { type: 'boolean' },
+    qrExpiresAt: nullableString,
     lastErrorCode: nullableErrorCode,
     reconnectAttempt: { type: 'integer', minimum: 0 },
     nextReconnectAt: nullableString,
-    realSendEnabled: { type: 'boolean' },
-    complianceApproved: { type: 'boolean' },
     sendingEnabled: { type: 'boolean' }
   }
 }
 
 const commonErrors = {
   401: errorResponseSchema,
-  403: errorResponseSchema,
   429: errorResponseSchema,
   503: errorResponseSchema
 }
@@ -56,19 +53,38 @@ export const sessionStatusSchema = {
 export const sessionQrSchema = {
   tags: ['session'],
   summary: 'Obtém o QR ativo para vinculação da sessão',
-  description: 'Exige credencial administrativa. A resposta nunca é armazenada em cache.',
+  description: 'Exige JWT válido. A resposta nunca é armazenada em cache.',
   security: [{ bearerAuth: [] }],
   response: {
     200: {
       type: 'object',
-      required: ['qr', 'expiresAt'],
+      required: ['qr', 'qrDataUrl', 'imageUrl', 'expiresAt'],
       properties: {
         qr: { type: 'string' },
+        qrDataUrl: {
+          type: 'string',
+          pattern: '^data:image/png;base64,'
+        },
+        imageUrl: { type: 'string', format: 'uri' },
         expiresAt: { type: 'string', format: 'date-time' }
       }
     },
     404: errorResponseSchema,
     ...commonErrors
+  }
+}
+
+export const sessionQrImageSchema = {
+  tags: ['session'],
+  summary: 'Obtém a imagem PNG do QR ativo',
+  description: 'Exige JWT válido e retorna image/png sem cache.',
+  security: [{ bearerAuth: [] }],
+  produces: ['image/png'],
+  response: {
+    401: errorResponseSchema,
+    404: errorResponseSchema,
+    429: errorResponseSchema,
+    503: errorResponseSchema
   }
 }
 

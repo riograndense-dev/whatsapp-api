@@ -40,6 +40,7 @@ export function registerErrorHandlers(app) {
       code,
       message: publicMessage,
       requestId: request.id,
+      ...(!isValidationError && error.details && { details: error.details }),
       ...(isValidationError && {
         details: error.validation.map(({ instancePath, keyword, message, params }) => ({
           path: instancePath,

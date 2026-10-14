@@ -13,12 +13,8 @@ export class MessagingProvider extends EventEmitter {
     return null
   }
 
-  async sendText() {
+  async sendText(_phone, _text) {
     throw new Error('sendText() must be implemented by the provider')
-  }
-
-  async sendDocument() {
-    throw new Error('sendDocument() must be implemented by the provider')
   }
 
   async disconnect() {

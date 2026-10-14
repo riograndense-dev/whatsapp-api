@@ -1,7 +1,7 @@
 {
   "name": "wpp-dois",
   "version": "1.0.0",
-  "description": "Microsserviço seguro de comunicação financeira por WhatsApp",
+  "description": "API de mensagens financeiras de texto via WhatsApp",
   "main": "src/index.js",
   "scripts": {
     "test": "node --test",
@@ -15,12 +15,14 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@fastify/jwt": "^10.2.4",
     "@fastify/rate-limit": "^11.2.1",
     "@fastify/swagger": "^9.9.2",
     "@fastify/swagger-ui": "^6.1.2",
     "@whiskeysockets/baileys": "^7.0.0-rc14",
     "dotenv": "^18.0.7",
-    "fastify": "^5.12.5"
+    "fastify": "^5.12.5",
+    "qrcode": "^1.5.4"
   },
   "allowScripts": {
     "@whiskeysockets/baileys@7.0.0-rc14": true,

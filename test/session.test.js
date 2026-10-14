@@ -6,52 +6,56 @@ import { loadConfig } from '../src/config.js'
 import { MockProvider } from '../src/providers/mock-provider.js'
 import { computeBackoff } from '../src/services/session-service.js'
 
-const SERVICE_TOKEN = 'test-service-token'
-const ADMIN_TOKEN = 'test-admin-token'
+const JWT_SECRET = 'test-jwt-secret-with-at-least-32-characters'
 
 function sessionConfig(overrides = {}) {
   return loadConfig({
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
     SWAGGER_ENABLED: 'true',
-    SERVICE_API_TOKEN: SERVICE_TOKEN,
-    ADMIN_API_TOKEN: ADMIN_TOKEN,
+    FOREGIN_SECRET_KEY: JWT_SECRET,
     MESSAGING_PROVIDER: 'mock',
     ...overrides
   })
 }
 
-function authorization(token) {
+function authorization(app) {
+  const token = app.jwt.sign({ sub: 'test-client' }, { expiresIn: '1h' })
   return { authorization: `Bearer ${token}` }
 }
 
-test('session status requires a valid service or admin token', async (t) => {
+function corruptSignature(token) {
+  const parts = token.split('.')
+  parts[2] = `${parts[2][0] === 'A' ? 'B' : 'A'}${parts[2].slice(1)}`
+  return parts.join('.')
+}
+
+test('session status requires a valid HS256 JWT', async (t) => {
   const app = await buildApp({ config: sessionConfig(), logger: false })
   t.after(() => app.close())
+  const validHeaders = authorization(app)
+  const validToken = validHeaders.authorization.slice('Bearer '.length)
+  const invalidHeaders = { authorization: `Bearer ${corruptSignature(validToken)}` }
 
   const missing = await app.inject({ method: 'GET', url: '/api/v1/session/status' })
-  const service = await app.inject({
-    method: 'GET',
-    url: '/api/v1/session/status',
-    headers: authorization(SERVICE_TOKEN)
+  const invalid = await app.inject({
+    method: 'GET', url: '/api/v1/session/status', headers: invalidHeaders
   })
-  const admin = await app.inject({
-    method: 'GET',
-    url: '/api/v1/session/status',
-    headers: authorization(ADMIN_TOKEN)
+  const valid = await app.inject({
+    method: 'GET', url: '/api/v1/session/status', headers: validHeaders
   })
 
   assert.equal(missing.statusCode, 401)
-  assert.equal(missing.json().code, 'UNAUTHORIZED')
-  assert.equal(service.statusCode, 200)
-  assert.equal(admin.statusCode, 200)
-  assert.equal(service.json().status, 'connected')
-  assert.equal(service.json().sendingEnabled, false)
+  assert.equal(invalid.statusCode, 401)
+  assert.equal(valid.statusCode, 200)
+  assert.equal(valid.json().status, 'connected')
+  assert.equal(valid.json().qrExpiresAt, null)
+  assert.equal(valid.json().sendingEnabled, true)
 })
 
-test('session endpoints fail closed when authentication is not configured', async (t) => {
+test('protected endpoints fail closed when FOREGIN_SECRET_KEY is absent', async (t) => {
   const app = await buildApp({
-    config: sessionConfig({ SERVICE_API_TOKEN: '', ADMIN_API_TOKEN: '' }),
+    config: sessionConfig({ FOREGIN_SECRET_KEY: '' }),
     logger: false
   })
   t.after(() => app.close())
@@ -59,18 +63,18 @@ test('session endpoints fail closed when authentication is not configured', asyn
   const response = await app.inject({
     method: 'GET',
     url: '/api/v1/session/status',
-    headers: authorization(SERVICE_TOKEN)
+    headers: { authorization: 'Bearer arbitrary' }
   })
 
   assert.equal(response.statusCode, 503)
   assert.equal(response.json().code, 'AUTH_NOT_CONFIGURED')
 })
 
-test('QR code requires admin permission and disables caching', async (t) => {
+test('QR endpoint requires JWT and disables caching', async (t) => {
   const provider = new MockProvider()
   provider.getQrCode = () => ({
     value: 'temporary-qr-value',
-    expiresAt: '2026-10-10T15:00:00.000Z'
+    expiresAt: '2026-10-14T15:00:00.000Z'
   })
   const app = await buildApp({
     config: sessionConfig(),
@@ -79,50 +83,74 @@ test('QR code requires admin permission and disables caching', async (t) => {
   })
   t.after(() => app.close())
 
-  const forbidden = await app.inject({
-    method: 'GET',
-    url: '/api/v1/session/qr',
-    headers: authorization(SERVICE_TOKEN)
-  })
-  const unauthorized = await app.inject({
-    method: 'GET',
-    url: '/api/v1/session/qr'
-  })
+  const unauthorized = await app.inject({ method: 'GET', url: '/api/v1/session/qr' })
   const response = await app.inject({
     method: 'GET',
     url: '/api/v1/session/qr',
-    headers: authorization(ADMIN_TOKEN)
+    headers: authorization(app)
   })
 
-  assert.equal(forbidden.statusCode, 403)
   assert.equal(unauthorized.statusCode, 401)
   assert.equal(response.statusCode, 200)
   assert.equal(response.json().qr, 'temporary-qr-value')
+  assert.match(response.json().qrDataUrl, /^data:image\/png;base64,/)
+  assert.equal(response.json().imageUrl, 'http://localhost:3000/api/v1/session/qr/image')
   assert.match(response.headers['cache-control'], /no-store/)
+  assert.equal(response.headers.expires, '0')
 })
 
-test('QR endpoint returns a typed 404 when no QR is active', async (t) => {
+test('QR image address serves a protected non-cacheable PNG', async (t) => {
+  const provider = new MockProvider()
+  provider.getQrCode = () => ({
+    value: 'temporary-qr-value',
+    expiresAt: '2026-10-14T15:00:00.000Z'
+  })
+  const app = await buildApp({
+    config: sessionConfig(),
+    logger: false,
+    messagingProvider: provider
+  })
+  t.after(() => app.close())
+
+  const unauthorized = await app.inject({
+    method: 'GET', url: '/api/v1/session/qr/image'
+  })
+  const response = await app.inject({
+    method: 'GET',
+    url: '/api/v1/session/qr/image',
+    headers: authorization(app)
+  })
+
+  assert.equal(unauthorized.statusCode, 401)
+  assert.equal(response.statusCode, 200)
+  assert.match(response.headers['content-type'], /^image\/png/)
+  assert.match(response.headers['cache-control'], /no-store/)
+  assert.equal(response.headers['x-qr-expires-at'], '2026-10-14T15:00:00.000Z')
+  assert.deepEqual([...response.rawPayload.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
+})
+
+test('QR endpoint returns 404 when no QR is active', async (t) => {
   const app = await buildApp({ config: sessionConfig(), logger: false })
   t.after(() => app.close())
 
   const response = await app.inject({
     method: 'GET',
     url: '/api/v1/session/qr',
-    headers: authorization(ADMIN_TOKEN)
+    headers: authorization(app)
   })
 
   assert.equal(response.statusCode, 404)
   assert.equal(response.json().code, 'QR_NOT_AVAILABLE')
 })
 
-test('admin can request an idempotent session reconnect', async (t) => {
+test('valid JWT can request a session reconnect', async (t) => {
   const app = await buildApp({ config: sessionConfig(), logger: false })
   t.after(() => app.close())
 
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/session/reconnect',
-    headers: authorization(ADMIN_TOKEN)
+    headers: authorization(app)
   })
 
   assert.equal(response.statusCode, 202)
