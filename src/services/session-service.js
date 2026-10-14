@@ -1,0 +1,134 @@
+import { AppError } from '../utils/app-error.js'
+
+export function computeBackoff(attempt, baseDelayMs, maxDelayMs) {
+  return Math.min(baseDelayMs * (2 ** attempt), maxDelayMs)
+}
+
+export class SessionService {
+  constructor({ provider, config, logger }) {
+    this.provider = provider
+    this.config = config
+    this.logger = logger
+    this.started = false
+    this.stopping = false
+    this.reconnectAttempt = 0
+    this.reconnectTimer = null
+    this.nextReconnectAt = null
+    this.onDisconnected = (event) => this.#handleDisconnected(event)
+    this.onStatus = (status) => this.#handleStatus(status)
+  }
+
+  async start() {
+    if (this.started) return
+    this.started = true
+    this.stopping = false
+    this.provider.on('disconnected', this.onDisconnected)
+    this.provider.on('status', this.onStatus)
+
+    if (!this.config.messaging.autoConnect) return
+
+    try {
+      await this.provider.connect()
+    } catch (error) {
+      this.logger.error({ code: error.code }, 'initial messaging provider connection failed')
+      this.#scheduleReconnect()
+    }
+  }
+
+  getStatus() {
+    const providerStatus = this.provider.getStatus()
+    const sendingEnabled = providerStatus.status === 'connected' &&
+      providerStatus.provider !== 'mock' &&
+      this.config.messaging.realSendEnabled &&
+      this.config.messaging.complianceApproved
+
+    return {
+      ...providerStatus,
+      reconnectAttempt: this.reconnectAttempt,
+      nextReconnectAt: this.nextReconnectAt,
+      realSendEnabled: this.config.messaging.realSendEnabled,
+      complianceApproved: this.config.messaging.complianceApproved,
+      sendingEnabled
+    }
+  }
+
+  getQrCode() {
+    const qr = this.provider.getQrCode()
+    if (!qr) {
+      throw new AppError(404, 'QR_NOT_AVAILABLE', 'No active QR code is available')
+    }
+    return { qr: qr.value, expiresAt: qr.expiresAt }
+  }
+
+  async reconnect() {
+    this.#clearReconnectTimer()
+    this.reconnectAttempt = 0
+
+    try {
+      await this.provider.disconnect()
+      await this.provider.connect()
+      return this.getStatus()
+    } catch (error) {
+      this.#scheduleReconnect()
+      throw new AppError(503, 'PROVIDER_UNAVAILABLE', 'Messaging provider reconnect failed', {
+        cause: error
+      })
+    }
+  }
+
+  canProcessMessages() {
+    return this.getStatus().sendingEnabled
+  }
+
+  async stop() {
+    if (!this.started) return
+    this.stopping = true
+    this.#clearReconnectTimer()
+    this.provider.off('disconnected', this.onDisconnected)
+    this.provider.off('status', this.onStatus)
+    await this.provider.disconnect()
+    this.started = false
+  }
+
+  #handleStatus(status) {
+    if (status.status === 'connected') {
+      this.reconnectAttempt = 0
+      this.#clearReconnectTimer()
+    }
+  }
+
+  #handleDisconnected({ reconnectable }) {
+    if (!this.stopping && reconnectable && this.config.messaging.autoConnect) {
+      this.#scheduleReconnect()
+    }
+  }
+
+  #scheduleReconnect() {
+    const { maxAttempts, baseDelayMs, maxDelayMs } = this.config.messaging.reconnect
+    if (this.stopping || this.reconnectTimer || this.reconnectAttempt >= maxAttempts) return
+
+    const delay = computeBackoff(this.reconnectAttempt, baseDelayMs, maxDelayMs)
+    this.reconnectAttempt += 1
+    this.nextReconnectAt = new Date(Date.now() + delay).toISOString()
+    this.logger.warn({ attempt: this.reconnectAttempt, delay }, 'messaging provider reconnect scheduled')
+
+    this.reconnectTimer = setTimeout(async () => {
+      this.reconnectTimer = null
+      this.nextReconnectAt = null
+
+      try {
+        await this.provider.connect()
+      } catch (error) {
+        this.logger.error({ code: error.code }, 'messaging provider reconnect failed')
+        this.#scheduleReconnect()
+      }
+    }, delay)
+    this.reconnectTimer.unref()
+  }
+
+  #clearReconnectTimer() {
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = null
+    this.nextReconnectAt = null
+  }
+}
