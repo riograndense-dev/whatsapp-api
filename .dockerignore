@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+!.env.production.example
+.data
+data
+node_modules
+coverage
+*.log
+docs
+test
+context.md
+README.md

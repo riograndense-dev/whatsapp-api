@@ -15,16 +15,16 @@ npm run dev
 
 No PowerShell, use `Copy-Item .env.example .env`.
 
-Configure obrigatoriamente `FOREGIN_SECRET_KEY`. Toda rota em `/api/v1` exige `Authorization: Bearer <jwt>`, e o JWT deve estar assinado com HS256 usando esse segredo.
+As rotas em `/api/v1` são públicas e não exigem cabeçalho de autenticação.
 
 Para desenvolvimento sem WhatsApp, defina `MESSAGING_PROVIDER=mock`. Para conectar pelo Baileys, use `MESSAGING_PROVIDER=baileys`, consulte o QR em `GET /api/v1/session/qr` e acompanhe a conexão em `GET /api/v1/session/status`.
 
 ## Vincular o WhatsApp por QR Code
 
 1. Inicie a API com `MESSAGING_PROVIDER=baileys` e `MESSAGING_AUTO_CONNECT=true`.
-2. Consulte `GET /api/v1/session/status` com um JWT válido.
+2. Consulte `GET /api/v1/session/status`.
 3. Quando o estado for `awaiting_qr`, consulte `GET /api/v1/session/qr` e atualize a imagem sempre que `qrExpiresAt` mudar.
-4. Renderize `qrDataUrl` ou busque o PNG no endereço retornado em `imageUrl`, sempre com o Bearer JWT.
+4. Renderize `qrDataUrl` ou use diretamente o PNG no endereço retornado em `imageUrl`.
 5. Leia o QR em **WhatsApp > Aparelhos conectados > Conectar um aparelho**.
 6. Aguarde o estado `connected` antes de enviar mensagens.
 
@@ -59,10 +59,15 @@ A API valida todo o lote antes do primeiro envio. Cada cliente recebe exatamente
 
 - `200` quando todos os envios foram confirmados pelo provedor;
 - `207` quando alguns clientes falharam e outros foram enviados;
-- `401` para JWT ausente, inválido, expirado ou com assinatura incorreta;
 - `422` para celular ou dados inválidos;
-- `503` quando o segredo ou a conexão do provedor não está disponível.
+- `503` quando a conexão do provedor não está disponível.
 
 Swagger UI: `http://localhost:3000/docs`.
 
 O contrato destinado ao frontend está em [`docs/frontend_context.md`](docs/frontend_context.md).
+
+## Executar continuamente em um servidor
+
+O projeto inclui `Dockerfile` e `compose.yaml` com reinício automático, healthcheck, logs rotativos e volume persistente para a sessão do WhatsApp. O serviço publica a porta somente em `127.0.0.1:3000`, para ser exposto por um proxy HTTPS.
+
+Consulte o passo a passo completo em [`docs/deployment.md`](docs/deployment.md).

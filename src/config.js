@@ -47,7 +47,6 @@ export function loadConfig(env = process.env) {
   const nodeEnv = env.NODE_ENV ?? 'development'
   const logLevel = env.LOG_LEVEL ?? 'info'
   const provider = env.MESSAGING_PROVIDER ?? 'mock'
-  const foreignSecretKey = env.FOREGIN_SECRET_KEY || null
   const port = integer(env.PORT ?? '3000', 'PORT', { min: 1, max: 65535 })
 
   if (!ENVIRONMENTS.has(nodeEnv)) {
@@ -59,8 +58,8 @@ export function loadConfig(env = process.env) {
   if (!PROVIDERS.has(provider)) {
     throw new Error(`MESSAGING_PROVIDER must be one of: ${[...PROVIDERS].join(', ')}`)
   }
-  if (nodeEnv === 'production' && (!foreignSecretKey || foreignSecretKey.length < 32)) {
-    throw new Error('Production requires FOREGIN_SECRET_KEY with at least 32 characters')
+  if (nodeEnv === 'production' && provider !== 'baileys') {
+    throw new Error('Production requires MESSAGING_PROVIDER=baileys')
   }
 
   return Object.freeze({
@@ -77,7 +76,6 @@ export function loadConfig(env = process.env) {
       'MAX_CLIENTS_PER_REQUEST',
       { min: 1, max: 1000 }
     ),
-    auth: Object.freeze({ foreignSecretKey }),
     messaging: Object.freeze({
       provider,
       autoConnect: boolean(env.MESSAGING_AUTO_CONNECT ?? 'true', 'MESSAGING_AUTO_CONNECT'),

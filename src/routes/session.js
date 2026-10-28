@@ -13,22 +13,18 @@ import {
 
 export default async function sessionRoutes(app) {
   app.get('/status', {
-    schema: sessionStatusSchema,
-    preHandler: app.requireForeignJwt
+    schema: sessionStatusSchema
   }, sessionStatusController)
 
   app.get('/qr', {
-    schema: sessionQrSchema,
-    preHandler: app.requireForeignJwt
+    schema: sessionQrSchema
   }, sessionQrController)
 
   app.get('/qr/image', {
-    schema: sessionQrImageSchema,
-    preHandler: app.requireForeignJwt
+    schema: sessionQrImageSchema
   }, sessionQrImageController)
 
   app.post('/reconnect', {
-    schema: sessionReconnectSchema,
-    preHandler: app.requireForeignJwt
+    schema: sessionReconnectSchema
   }, sessionReconnectController)
 }

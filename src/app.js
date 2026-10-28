@@ -2,7 +2,6 @@ import Fastify, { LogController } from 'fastify'
 import rateLimit from '@fastify/rate-limit'
 
 import { loadConfig } from './config.js'
-import { registerAuth } from './plugins/auth.js'
 import { registerErrorHandlers } from './plugins/errors.js'
 import { registerSwagger } from './plugins/swagger.js'
 import { createMessagingProvider } from './providers/provider-factory.js'
@@ -38,7 +37,6 @@ export async function buildApp(options = {}) {
   app.decorate('readinessChecks', new Map())
 
   registerErrorHandlers(app)
-  await registerAuth(app)
 
   const messagingProvider = options.messagingProvider ?? await createMessagingProvider(config, app.log)
   const sessionService = new SessionService({ provider: messagingProvider, config, logger: app.log })
@@ -52,6 +50,10 @@ export async function buildApp(options = {}) {
   app.decorate('messagingProvider', messagingProvider)
   app.decorate('sessionService', sessionService)
   app.decorate('messageService', messageService)
+  app.readinessChecks.set(
+    'messaging',
+    () => messagingProvider.getStatus().status === 'connected'
+  )
   app.addHook('onReady', () => sessionService.start())
   app.addHook('onClose', () => sessionService.stop())
 

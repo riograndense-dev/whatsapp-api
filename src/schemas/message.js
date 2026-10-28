@@ -38,8 +38,6 @@ export function sendMessagesSchema(maxClients) {
   return {
     tags: ['messages'],
     summary: 'Envia uma mensagem financeira de texto para cada cliente',
-    description: 'Exige JWT HS256 assinado com FOREGIN_SECRET_KEY.',
-    security: [{ bearerAuth: [] }],
     body: {
       type: 'object',
       additionalProperties: false,
@@ -84,7 +82,6 @@ export function sendMessagesSchema(maxClients) {
       200: sendResponseSchema,
       207: sendResponseSchema,
       400: errorResponseSchema,
-      401: errorResponseSchema,
       422: errorResponseSchema,
       429: errorResponseSchema,
       500: errorResponseSchema,

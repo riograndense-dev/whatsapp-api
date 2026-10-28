@@ -12,15 +12,6 @@ export async function registerSwagger(app, config) {
         description: 'API para envio de lembretes e avisos financeiros exclusivamente por texto.',
         version: '1.0.0'
       },
-      components: {
-        securitySchemes: {
-          bearerAuth: {
-            type: 'http',
-            scheme: 'bearer',
-            bearerFormat: 'JWT (HS256)'
-          }
-        }
-      },
       tags: [
         { name: 'system', description: 'Estado operacional do serviço' },
         { name: 'session', description: 'Sessão do provedor de mensagens' },

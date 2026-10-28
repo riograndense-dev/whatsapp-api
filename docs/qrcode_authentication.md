@@ -1,11 +1,10 @@
 # Autenticação do WhatsApp por QR Code
 
-Este fluxo vincula uma conta do WhatsApp ao adaptador Baileys. Ele é diferente da autenticação JWT da API: o JWT protege os endpoints HTTP, enquanto o QR autoriza a sessão do WhatsApp.
+Este fluxo vincula uma conta do WhatsApp ao adaptador Baileys. O QR autoriza a sessão do WhatsApp; as rotas HTTP da API são públicas e não exigem autenticação.
 
 ## Configuração
 
 ```env
-FOREGIN_SECRET_KEY=um-segredo-aleatorio-com-pelo-menos-32-caracteres
 PUBLIC_BASE_URL=https://mensagens.exemplo.com
 MESSAGING_PROVIDER=baileys
 MESSAGING_AUTO_CONNECT=true
@@ -20,7 +19,7 @@ Somente um processo pode controlar o mesmo diretório. A API cria um lock exclus
 ## Fluxo de vinculação
 
 1. Inicie a API. Com `MESSAGING_AUTO_CONNECT=true`, o Baileys inicia a conexão automaticamente.
-2. Consulte `GET /api/v1/session/status` usando um JWT HS256 válido.
+2. Consulte `GET /api/v1/session/status`.
 3. Quando `status` for `awaiting_qr` e `qrAvailable` for `true`, consulte `GET /api/v1/session/qr`. Busque uma nova imagem sempre que `qrExpiresAt` mudar.
 4. Mostre `qrDataUrl` diretamente em uma imagem ou obtenha o PNG pelo endereço retornado em `imageUrl`.
 5. No celular, abra WhatsApp, acesse **Aparelhos conectados**, escolha **Conectar um aparelho** e leia o QR.
@@ -34,7 +33,7 @@ Exemplo para exibição no navegador:
 
 ## Endpoints
 
-Todos exigem `Authorization: Bearer <jwt>`.
+Todos são públicos e não exigem cabeçalho de autenticação.
 
 ### Estado
 
@@ -73,20 +72,10 @@ GET /api/v1/session/qr
 
 `imageUrl` é montada a partir de `PUBLIC_BASE_URL`. Em produção essa configuração deve usar HTTPS e apontar para o endereço público da API.
 
-O endereço da imagem também exige Bearer JWT. Como a tag `<img>` não permite definir esse cabeçalho, busque o PNG e crie uma URL local:
+O endereço da imagem é público e pode ser usado diretamente:
 
-```js
-const response = await fetch(imageUrl, {
-  headers: { Authorization: `Bearer ${jwt}` },
-  cache: 'no-store'
-})
-
-if (!response.ok) throw new Error('QR indisponível')
-const objectUrl = URL.createObjectURL(await response.blob())
-qrImage.src = objectUrl
-
-// Ao substituir o QR ou desmontar a tela:
-URL.revokeObjectURL(objectUrl)
+```html
+<img src="https://mensagens.exemplo.com/api/v1/session/qr/image" alt="QR Code" />
 ```
 
 O endpoint retorna `Content-Type: image/png`, `X-QR-Expires-At`, `Cache-Control: no-store` e `Expires: 0`. Alternativamente, use `qrDataUrl` diretamente. O campo `qr` existe para clientes que prefiram gerar a imagem localmente.
@@ -119,10 +108,9 @@ Após o primeiro pareamento, o Baileys salva as credenciais em `BAILEYS_AUTH_DIR
 
 Se o WhatsApp invalidar ou remover a sessão, o estado pode virar `logged_out`. Para vincular uma conta novamente, pare o serviço, remova de forma controlada somente o diretório configurado em `BAILEYS_AUTH_DIRECTORY` e inicie a API. Confirme o caminho absoluto antes da remoção; ele contém credenciais e não deve apontar para a raiz do projeto ou do sistema.
 
-## Segurança
+## Cuidados operacionais
 
-- Nunca torne o endpoint de QR público.
-- Nunca coloque `FOREGIN_SECRET_KEY` no frontend.
+- Os endpoints HTTP são públicos; se a implantação precisar de restrição de acesso, ela deve ser configurada externamente no proxy ou na rede.
 - Trate `qr`, `qrDataUrl` e o diretório de autenticação como segredos temporários.
 - Use HTTPS fora do ambiente local.
 - Não grave respostas do endpoint de QR em logs, analytics, cache, service worker ou armazenamento do navegador.

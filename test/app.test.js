@@ -38,7 +38,11 @@ test('GET /ready reports ready when all checks pass', async (t) => {
   const response = await app.inject({ method: 'GET', url: '/ready' })
 
   assert.equal(response.statusCode, 200)
-  assert.deepEqual(response.json().checks, { postgres: 'up', redis: 'up' })
+  assert.deepEqual(response.json().checks, {
+    messaging: 'up',
+    postgres: 'up',
+    redis: 'up'
+  })
 })
 
 test('GET /ready reports not ready when a dependency fails', async (t) => {

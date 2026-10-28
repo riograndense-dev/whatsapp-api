@@ -25,4 +25,4 @@ Agradecemos pela confiança e parceria!
 Caso satisfaça as duas condições, enviar uma mensagem mesclada seguindo o padrão das anteriores.
 Retornar respostas de confirmação de envio.
 
-Preciso também que ela receba um jwt que esteja obrigatóriamente assinado com a chave gravada no .env em FOREGIN_SECRET_KEY. Caso contrário, não seria possível fazer a requisição acima. Documentar um contexto em /docs/frontend_context.md para um agente criador de interfaces
+As rotas da API devem ser públicas, sem autenticação ou autorização. Documentar um contexto em /docs/frontend_context.md para um agente criador de interfaces.

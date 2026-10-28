@@ -3,7 +3,6 @@ import { sendMessagesSchema } from '../schemas/message.js'
 
 export default async function messageRoutes(app) {
   app.post('/send', {
-    schema: sendMessagesSchema(app.config.maxClientsPerRequest),
-    preHandler: app.requireForeignJwt
+    schema: sendMessagesSchema(app.config.maxClientsPerRequest)
   }, sendMessagesController)
 }

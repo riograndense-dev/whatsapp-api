@@ -1,9 +1,12 @@
 import { constants } from 'node:fs'
 import { access, mkdir, open, readFile, unlink } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 
 import { AppError } from '../utils/app-error.js'
+
+const PROCESS_INSTANCE_ID = randomUUID()
 
 async function isProcessAlive(pid) {
   try {
@@ -38,6 +41,7 @@ export class SessionFileLock {
     await this.handle.writeFile(JSON.stringify({
       pid: process.pid,
       hostname: hostname(),
+      processInstanceId: PROCESS_INSTANCE_ID,
       acquiredAt: new Date().toISOString()
     }))
   }
@@ -59,8 +63,13 @@ export class SessionFileLock {
       await access(this.path)
       const owner = JSON.parse(await readFile(this.path, 'utf8'))
       const sameHost = owner.hostname === hostname()
+      const reusedCurrentPid = sameHost &&
+        owner.pid === process.pid &&
+        owner.processInstanceId !== PROCESS_INSTANCE_ID
 
-      if (sameHost && Number.isInteger(owner.pid) && !(await isProcessAlive(owner.pid))) {
+      if (reusedCurrentPid || (
+        sameHost && Number.isInteger(owner.pid) && !(await isProcessAlive(owner.pid))
+      )) {
         await unlink(this.path)
         return true
       }

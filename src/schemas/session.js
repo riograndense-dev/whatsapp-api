@@ -35,7 +35,6 @@ const sessionStatusResponse = {
 }
 
 const commonErrors = {
-  401: errorResponseSchema,
   429: errorResponseSchema,
   503: errorResponseSchema
 }
@@ -43,7 +42,6 @@ const commonErrors = {
 export const sessionStatusSchema = {
   tags: ['session'],
   summary: 'Consulta o estado sanitizado da sessão de mensagens',
-  security: [{ bearerAuth: [] }],
   response: {
     200: sessionStatusResponse,
     ...commonErrors
@@ -53,8 +51,7 @@ export const sessionStatusSchema = {
 export const sessionQrSchema = {
   tags: ['session'],
   summary: 'Obtém o QR ativo para vinculação da sessão',
-  description: 'Exige JWT válido. A resposta nunca é armazenada em cache.',
-  security: [{ bearerAuth: [] }],
+  description: 'A resposta nunca é armazenada em cache.',
   response: {
     200: {
       type: 'object',
@@ -77,11 +74,9 @@ export const sessionQrSchema = {
 export const sessionQrImageSchema = {
   tags: ['session'],
   summary: 'Obtém a imagem PNG do QR ativo',
-  description: 'Exige JWT válido e retorna image/png sem cache.',
-  security: [{ bearerAuth: [] }],
+  description: 'Retorna image/png sem cache.',
   produces: ['image/png'],
   response: {
-    401: errorResponseSchema,
     404: errorResponseSchema,
     429: errorResponseSchema,
     503: errorResponseSchema
@@ -91,7 +86,6 @@ export const sessionQrImageSchema = {
 export const sessionReconnectSchema = {
   tags: ['session'],
   summary: 'Solicita a reconexão da sessão de mensagens',
-  security: [{ bearerAuth: [] }],
   response: {
     202: sessionStatusResponse,
     409: errorResponseSchema,

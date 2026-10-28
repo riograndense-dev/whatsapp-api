@@ -6,15 +6,9 @@ Criar uma interface para montar um lote de clientes e solicitar o envio de uma m
 
 A interface não escolhe o texto. A API compara as datas com o dia corrente em `America/Sao_Paulo` e monta automaticamente uma mensagem de cobrança, lembrete ou mensagem mista.
 
-## Autenticação
+## Acesso à API
 
-Todas as rotas `/api/v1` exigem o cabeçalho:
-
-```http
-Authorization: Bearer <jwt>
-```
-
-O JWT usa HS256 e é verificado pela API com `FOREGIN_SECRET_KEY`. O segredo nunca deve ser incluído no bundle, variáveis públicas ou código do frontend. O token deve ser emitido por um backend ou gateway confiável e entregue ao frontend por um fluxo autenticado.
+Todas as rotas `/api/v1` são públicas. O frontend não deve enviar token nem cabeçalho de autenticação.
 
 ## Tela principal
 
@@ -34,7 +28,6 @@ O celular deve conter DDI 55, DDD e número. A API aceita somente números brasi
 ```http
 POST /api/v1/messages/send
 Content-Type: application/json
-Authorization: Bearer <jwt>
 ```
 
 ```json
@@ -95,16 +88,16 @@ Trate `200` como sucesso total e `207` como resultado parcial. No resultado parc
 
 - `GET /api/v1/session/status`: retorna `status`, `qrAvailable`, `qrExpiresAt` e `sendingEnabled`.
 - `GET /api/v1/session/qr`: retorna `{ "qr", "qrDataUrl", "imageUrl", "expiresAt" }` quando existe um QR ativo; `404` caso contrário.
-- `GET /api/v1/session/qr/image`: endereço protegido da imagem PNG do QR.
+- `GET /api/v1/session/qr/image`: endereço público da imagem PNG do QR.
 - `POST /api/v1/session/reconnect`: solicita reconexão e retorna `202`.
 
 Estados relevantes: `disconnected`, `connecting`, `awaiting_qr`, `connected` e `logged_out`. Desabilite a confirmação de envio quando `sendingEnabled` for `false`.
 
 `awaiting_qr` não é erro de conexão: significa que o socket está pronto e aguarda a leitura do QR. Nesse estado, mostre a tela de pareamento em vez da mensagem "não foi possível conectar ao WhatsApp". Exiba falha somente em `disconnected` ou `logged_out`.
 
-Quando o estado for `awaiting_qr` e `qrAvailable` for `true`, busque o QR. Use `qrDataUrl` diretamente ou faça `fetch(imageUrl)` com o Bearer JWT, converta a resposta em `Blob` e use `URL.createObjectURL`. Uma tag `<img src="imageUrl">` isolada não envia o JWT. Atualize o status a cada 2 ou 3 segundos e busque uma nova imagem sempre que `qrExpiresAt` mudar, usando `cache: 'no-store'`. Descarte imediatamente o QR anterior: o Baileys o rotaciona mesmo que a imagem antiga continue visível. Pare o polling quando chegar a `connected`. Se `expiresAt` passar, descarte a imagem; um `404` durante a renovação é normal.
+Quando o estado for `awaiting_qr` e `qrAvailable` for `true`, busque o QR. Use `qrDataUrl` diretamente ou `imageUrl` em uma tag `<img>`. Atualize o status a cada 2 ou 3 segundos e busque uma nova imagem sempre que `qrExpiresAt` mudar, usando `cache: 'no-store'`. Descarte imediatamente o QR anterior: o Baileys o rotaciona mesmo que a imagem antiga continue visível. Pare o polling quando chegar a `connected`. Se `expiresAt` passar, descarte a imagem; um `404` durante a renovação é normal.
 
-Não persista `qr`, `qrDataUrl` ou o JWT no estado permanente, logs, analytics ou cache do navegador. O fluxo operacional completo está em [`qrcode_authentication.md`](qrcode_authentication.md).
+Não persista `qr` ou `qrDataUrl` no estado permanente, logs, analytics ou cache do navegador. O fluxo operacional completo está em [`qrcode_authentication.md`](qrcode_authentication.md).
 
 ## Tratamento de erros
 
@@ -121,10 +114,9 @@ Erros usam o formato:
 ```
 
 - `400`: JSON Schema inválido.
-- `401`: solicitar novo token ou novo login.
 - `404`: QR não disponível.
 - `422`: destacar os campos informados em `details`.
 - `429`: aguardar antes de nova tentativa.
 - `503`: conexão do WhatsApp ou configuração indisponível.
 
-Nunca exiba o JWT, o segredo compartilhado, credenciais do Baileys ou detalhes internos de erro na interface.
+Nunca exiba credenciais do Baileys ou detalhes internos de erro na interface.

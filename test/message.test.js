@@ -5,14 +5,11 @@ import { buildApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
 import { MockProvider } from '../src/providers/mock-provider.js'
 
-const JWT_SECRET = 'message-test-secret-with-at-least-32-characters'
-
 function config(overrides = {}) {
   return loadConfig({
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
     SWAGGER_ENABLED: 'true',
-    FOREGIN_SECRET_KEY: JWT_SECRET,
     MESSAGING_PROVIDER: 'mock',
     ...overrides
   })
@@ -25,11 +22,6 @@ async function testApp(options = {}) {
     messagingProvider: options.provider,
     clock: () => new Date('2026-10-14T15:00:00.000Z')
   })
-}
-
-function authorization(app, signOptions = {}) {
-  const token = app.jwt.sign({ sub: 'foreign-api' }, { expiresIn: '1h', ...signOptions })
-  return { authorization: `Bearer ${token}` }
 }
 
 function payload() {
@@ -68,7 +60,6 @@ test('sends one correctly formatted text per client for all three conditions', a
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/messages/send',
-    headers: authorization(app),
     payload: payload()
   })
 
@@ -106,7 +97,6 @@ test('returns 207 and individual confirmations when only some sends fail', async
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/messages/send',
-    headers: authorization(app),
     payload: payload()
   })
 
@@ -127,7 +117,6 @@ test('validates the entire batch before sending any message', async (t) => {
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/messages/send',
-    headers: authorization(app),
     payload: body
   })
 
@@ -136,42 +125,18 @@ test('validates the entire batch before sending any message', async (t) => {
   assert.equal(provider.sentMessages.length, 0)
 })
 
-test('rejects absent, expired, wrong-key and non-HS256 JWTs', async (t) => {
+test('send endpoint is public and ignores an invalid authorization header', async (t) => {
   const app = await testApp()
-  const wrongSecretApp = await testApp({
-    config: { FOREGIN_SECRET_KEY: 'another-secret-with-at-least-32-characters' }
-  })
   t.after(() => app.close())
-  t.after(() => wrongSecretApp.close())
-  const wrongKey = authorization(wrongSecretApp)
-  const expired = {
-    authorization: `Bearer ${app.jwt.sign({ sub: 'foreign-api', exp: 1 })}`
-  }
-  const hs384 = authorization(app, { algorithm: 'HS384' })
 
-  const missing = await app.inject({
-    method: 'POST', url: '/api/v1/messages/send', payload: payload()
-  })
-  const wrongSignature = await app.inject({
+  const response = await app.inject({
     method: 'POST',
     url: '/api/v1/messages/send',
-    headers: wrongKey,
+    headers: { authorization: 'Bearer invalid-token' },
     payload: payload()
-  })
-  const expiredResponse = await app.inject({
-    method: 'POST',
-    url: '/api/v1/messages/send',
-    headers: expired,
-    payload: payload()
-  })
-  const wrongAlgorithm = await app.inject({
-    method: 'POST', url: '/api/v1/messages/send', headers: hs384, payload: payload()
   })
 
-  assert.equal(missing.statusCode, 401)
-  assert.equal(wrongSignature.statusCode, 401)
-  assert.equal(expiredResponse.statusCode, 401)
-  assert.equal(wrongAlgorithm.statusCode, 401)
+  assert.equal(response.statusCode, 200)
 })
 
 test('returns 503 without sending when provider is disconnected', async (t) => {
@@ -185,7 +150,6 @@ test('returns 503 without sending when provider is disconnected', async (t) => {
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/messages/send',
-    headers: authorization(app),
     payload: payload()
   })
 
@@ -194,10 +158,17 @@ test('returns 503 without sending when provider is disconnected', async (t) => {
   assert.equal(provider.sentMessages.length, 0)
 })
 
-test('OpenAPI documents the send endpoint', async (t) => {
+test('OpenAPI documents public API endpoints without security schemes', async (t) => {
   const app = await testApp()
   t.after(() => app.close())
   await app.ready()
 
-  assert.ok(app.swagger().paths['/api/v1/messages/send'].post)
+  const document = app.swagger()
+  assert.equal(document.components?.securitySchemes, undefined)
+
+  for (const path of Object.values(document.paths)) {
+    for (const operation of Object.values(path)) {
+      assert.equal(operation.security, undefined)
+    }
+  }
 })
