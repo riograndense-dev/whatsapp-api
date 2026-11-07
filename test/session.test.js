@@ -109,6 +109,22 @@ test('session reconnect endpoint is public', async (t) => {
   assert.equal(response.json().status, 'connected')
 })
 
+test('session logout endpoint disables sending until reconnect', async (t) => {
+  const app = await buildApp({
+    config: loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', MESSAGING_PROVIDER: 'mock' }),
+    logger: false
+  })
+  t.after(() => app.close())
+
+  const response = await app.inject({ method: 'POST', url: '/api/v1/session/logout' })
+  assert.equal(response.statusCode, 200)
+  assert.equal(response.json().status, 'logged_out')
+  assert.equal(response.json().sendingEnabled, false)
+
+  const reconnect = await app.inject({ method: 'POST', url: '/api/v1/session/reconnect' })
+  assert.equal(reconnect.json().sendingEnabled, true)
+})
+
 test('reconnect delay grows exponentially and respects the cap', () => {
   assert.equal(computeBackoff(0, 1000, 30000), 1000)
   assert.equal(computeBackoff(3, 1000, 30000), 8000)

@@ -1,8 +1,9 @@
 import { AppError } from '../utils/app-error.js'
-import { assertIsoDate, currentDateInTimeZone, formatDateBr } from '../utils/business-date.js'
+import { assertIsoDate, currentDateInTimeZone, daysBetween, formatDateBr } from '../utils/business-date.js'
 import { normalizeBrazilianPhone } from '../utils/phone.js'
-
-const COMPANY = 'Distribuidora Riograndense LTDA.'
+import {
+  CLOSING_PENDING, CLOSING_REMINDER, GREETING, NOTARY_WARNING_DAY, SECTIONS, THANKS
+} from '../messages/templates.js'
 
 function formatMoney(value) {
   return new Intl.NumberFormat('pt-BR', {
@@ -11,86 +12,55 @@ function formatMoney(value) {
   }).format(value)
 }
 
-function overdueLines(invoices) {
-  return invoices.map(({ dataVencimento, valor }) => (
-    `- Vencimento: ${formatDateBr(dataVencimento)} — R$ ${formatMoney(valor)}`
-  )).join('\n')
+function section(key, invoices) {
+  const { title, intro, totalLabel, footer } = SECTIONS[key]
+  const lines = invoices.map(({ dataVencimento, valor }) => (
+    `• ${formatDateBr(dataVencimento)} — R$ ${formatMoney(valor)}`
+  ))
+  const parts = [title, intro, '', ...lines]
+  if (totalLabel) {
+    const total = invoices.reduce((sum, invoice) => sum + invoice.valor, 0)
+    parts.push('', `*${totalLabel}: R$ ${formatMoney(total)}*`)
+  }
+  if (footer) parts.push('', footer)
+  return parts.join('\n')
 }
 
-function upcomingLines(invoices) {
-  return invoices.map(({ dataVencimento, valor }) => (
-    `- Vencimento: ${formatDateBr(dataVencimento)} Valor: R$ ${formatMoney(valor)}`
-  )).join('\n')
+/** Classifica a fatura em notary | overdue | today | upcoming. */
+export function classifyInvoice(dataVencimento, referenceDate) {
+  const daysOverdue = daysBetween(dataVencimento, referenceDate)
+  if (daysOverdue === 0) return 'today'
+  if (daysOverdue < 0) return 'upcoming'
+  return daysOverdue === NOTARY_WARNING_DAY ? 'notary' : 'overdue'
 }
 
-function overdueSection(invoices) {
-  const total = invoices.reduce((sum, invoice) => sum + invoice.valor, 0)
-  return [
-    'Identificamos as seguintes parcelas pendentes:',
-    overdueLines(invoices),
-    `Total pendente: R$ ${formatMoney(total)}`
-  ].join('\n')
-}
-
-function upcomingSection(invoices, mixed = false) {
-  return [
-    mixed
-      ? 'Também gostaríamos de lembrar que você possui as seguintes parcelas com vencimento próximo:'
-      : 'Estamos entrando em contato para lembrar que você possui as seguintes parcelas com vencimento próximo:',
-    '',
-    upcomingLines(invoices)
-  ].join('\n')
-}
-
+/**
+ * Monta a mensagem combinando as seções presentes (até 15 combinações).
+ * kind: categoria única ('notary' | 'overdue' | 'today' | 'upcoming') ou 'mixed'.
+ */
 export function buildFinancialMessage(client, referenceDate) {
-  const overdue = []
-  const upcoming = []
-
+  const groups = { notary: [], overdue: [], today: [], upcoming: [] }
   for (const invoice of client.faturas) {
     assertIsoDate(invoice.dataVencimento, 'dataVencimento')
-    ;(invoice.dataVencimento < referenceDate ? overdue : upcoming).push(invoice)
+    groups[classifyInvoice(invoice.dataVencimento, referenceDate)].push(invoice)
   }
 
-  const greeting = `Olá, ${client.nome.trim()}! Aqui é do setor financeiro da ${COMPANY}`
-  if (overdue.length && !upcoming.length) {
-    return {
-      kind: 'overdue',
-      text: [
-        greeting,
-        overdueSection(overdue),
-        'Caso já tenha realizado o pagamento, desconsidere esta mensagem. Para esclarecimentos, entre em contato com nosso setor financeiro.'
-      ].join('\n')
-    }
-  }
+  const categories = Object.keys(SECTIONS).filter((key) => groups[key].length)
+  const hasPending = groups.notary.length || groups.overdue.length
+  const hasReminder = groups.today.length || groups.upcoming.length
 
-  if (!overdue.length) {
-    return {
-      kind: 'upcoming',
-      text: [
-        greeting,
-        upcomingSection(upcoming),
-        '',
-        'Esta é apenas uma mensagem de lembrete para ajudá-lo a manter seus pagamentos em dia. Caso já tenha realizado o pagamento, por favor, desconsidere este aviso.',
-        '',
-        'Agradecemos pela confiança e parceria!'
-      ].join('\n')
-    }
-  }
+  const blocks = [
+    GREETING(client.nome.trim()),
+    ...categories.map((key) => section(key, groups[key]))
+  ]
+  if (hasPending) blocks.push(CLOSING_PENDING)
+  if (hasReminder) blocks.push(CLOSING_REMINDER)
+  blocks.push(THANKS)
 
   return {
-    kind: 'mixed',
-    text: [
-      greeting,
-      overdueSection(overdue),
-      '',
-      upcomingSection(upcoming, true),
-      '',
-      'Caso já tenha realizado o pagamento, desconsidere esta mensagem. Para esclarecimentos, entre em contato com nosso setor financeiro.',
-      '',
-      'Esta é apenas uma mensagem de lembrete para ajudá-lo a manter seus pagamentos em dia.',
-      '',
-      'Agradecemos pela confiança e parceria!'
-    ].join('\n')
+    kind: categories.length === 1 ? categories[0] : 'mixed',
+    categories,
+    text: blocks.join('\n\n')
   }
 }
 
@@ -131,6 +101,7 @@ export class MessageService {
           nome: item.client.nome,
           celular: item.phone,
           tipoMensagem: item.message.kind,
+          categorias: item.message.categories,
           status: 'sent',
           providerMessageId: confirmation.providerMessageId,
           sentAt: confirmation.sentAt,
@@ -144,6 +115,7 @@ export class MessageService {
           nome: item.client.nome,
           celular: item.phone,
           tipoMensagem: item.message.kind,
+          categorias: item.message.categories,
           status: 'failed',
           providerMessageId: null,
           sentAt: null,

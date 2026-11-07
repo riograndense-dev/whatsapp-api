@@ -45,6 +45,12 @@ export class MockProvider extends MessagingProvider {
     return confirmation
   }
 
+  async logout() {
+    this.status = 'logged_out'
+    this.connectedAt = null
+    this.emit('status', this.getStatus())
+  }
+
   async disconnect() {
     this.status = 'disconnected'
     this.connectedAt = null

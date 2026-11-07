@@ -17,6 +17,11 @@ export class MessagingProvider extends EventEmitter {
     throw new Error('sendText() must be implemented by the provider')
   }
 
+  /** Encerra a sessão no WhatsApp e apaga as credenciais locais. */
+  async logout() {
+    throw new Error('logout() must be implemented by the provider')
+  }
+
   async disconnect() {
     throw new Error('disconnect() must be implemented by the provider')
   }

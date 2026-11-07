@@ -6,14 +6,21 @@ const resultSchema = {
   type: 'object',
   additionalProperties: false,
   required: [
-    'index', 'nome', 'celular', 'tipoMensagem', 'status',
+    'index', 'nome', 'celular', 'tipoMensagem', 'categorias', 'status',
     'providerMessageId', 'sentAt', 'errorCode'
   ],
   properties: {
     index: { type: 'integer', minimum: 0 },
     nome: { type: 'string' },
     celular: { type: 'string' },
-    tipoMensagem: { type: 'string', enum: ['overdue', 'upcoming', 'mixed'] },
+    tipoMensagem: {
+      type: 'string',
+      enum: ['notary', 'overdue', 'today', 'upcoming', 'mixed']
+    },
+    categorias: {
+      type: 'array',
+      items: { type: 'string', enum: ['notary', 'overdue', 'today', 'upcoming'] }
+    },
     status: { type: 'string', enum: ['sent', 'failed'] },
     providerMessageId: nullableString,
     sentAt: nullableString,

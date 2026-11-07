@@ -69,6 +69,7 @@ Restrições:
       "nome": "João da Silva",
       "celular": "5555999999999",
       "tipoMensagem": "mixed",
+      "categorias": ["overdue", "upcoming"],
       "status": "sent",
       "providerMessageId": "ABCD1234",
       "sentAt": "2026-10-14T18:30:00.000Z",
@@ -78,7 +79,7 @@ Restrições:
 }
 ```
 
-`tipoMensagem` pode ser `overdue`, `upcoming` ou `mixed`. `status` pode ser `sent` ou `failed`.
+`tipoMensagem` pode ser `notary` (vencida há 3 dias, com alerta de cartório), `overdue` (vencida), `today` (vence hoje), `upcoming` (a vencer) ou `mixed` (mais de uma categoria). `categorias` lista todas as categorias presentes na mensagem. `status` pode ser `sent` ou `failed`.
 
 Quando `status` for `failed`, `errorCode: "RECIPIENT_NOT_ON_WHATSAPP"` indica que o celular é sintaticamente válido, mas não está registrado no WhatsApp. `SEND_NOT_CONFIRMED` indica que o provedor não devolveu uma confirmação de submissão.
 
@@ -89,6 +90,7 @@ Trate `200` como sucesso total e `207` como resultado parcial. No resultado parc
 - `GET /api/v1/session/status`: retorna `status`, `qrAvailable`, `qrExpiresAt` e `sendingEnabled`.
 - `GET /api/v1/session/qr`: retorna `{ "qr", "qrDataUrl", "imageUrl", "expiresAt" }` quando existe um QR ativo; `404` caso contrário.
 - `GET /api/v1/session/qr/image`: endereço público da imagem PNG do QR.
+- `POST /api/v1/session/logout`: desvincula o WhatsApp atual, apaga as credenciais e retorna `200` com `status: "logged_out"` (envios ficam desabilitados). Para conectar outro número, chame `reconnect` e leia o novo QR.
 - `POST /api/v1/session/reconnect`: solicita reconexão e retorna `202`.
 
 Estados relevantes: `disconnected`, `connecting`, `awaiting_qr`, `connected` e `logged_out`. Desabilite a confirmação de envio quando `sendingEnabled` for `false`.

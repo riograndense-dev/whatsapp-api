@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import { buildApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
+import { buildFinancialMessage, classifyInvoice } from '../src/services/message-service.js'
 import { MockProvider } from '../src/providers/mock-provider.js'
 
 function config(overrides = {}) {
@@ -73,20 +74,49 @@ test('sends one correctly formatted text per client for all three conditions', a
   )
   assert.equal(provider.sentMessages.length, 3)
 
-  assert.equal(provider.sentMessages[0].text, [
-    'Olá, Ana! Aqui é do setor financeiro da Distribuidora Riograndense LTDA.',
-    'Identificamos as seguintes parcelas pendentes:',
-    '- Vencimento: 15/09/2026 — R$ 350,50',
-    '- Vencimento: 30/09/2026 — R$ 210,00',
-    'Total pendente: R$ 560,50',
-    'Caso já tenha realizado o pagamento, desconsidere esta mensagem. Para esclarecimentos, entre em contato com nosso setor financeiro.'
-  ].join('\n'))
+  const [overdue, upcoming, mixed] = provider.sentMessages.map(({ text }) => text)
+  assert.match(overdue, /Olá, \*Ana\*!/)
+  assert.match(overdue, /• 15\/09\/2026 — R\$ 350,50\n• 30\/09\/2026 — R\$ 210,00/)
+  assert.match(overdue, /\*Total pendente: R\$ 560,50\*/)
+  assert.match(upcoming, /• 20\/10\/2026 — R\$ 125,00/)
+  assert.match(upcoming, /Agradecemos pela confiança e parceria!/)
+  assert.match(mixed, /Parcelas pendentes/)
+  assert.match(mixed, /Vencimentos próximos/)
+  assert.match(mixed, /Total pendente: R\$ 90,00/)
+})
 
-  assert.match(provider.sentMessages[1].text, /Vencimento: 20\/10\/2026 Valor: R\$ 125,00/)
-  assert.match(provider.sentMessages[1].text, /Agradecemos pela confiança e parceria!$/)
-  assert.match(provider.sentMessages[2].text, /parcelas pendentes/)
-  assert.match(provider.sentMessages[2].text, /Também gostaríamos de lembrar/)
-  assert.match(provider.sentMessages[2].text, /Total pendente: R\$ 90,00/)
+test('covers the 15 combinations of invoice categories', () => {
+  const ref = '2026-10-14'
+  const dates = {
+    notary: '2026-10-11',
+    overdue: '2026-10-01',
+    today: '2026-10-14',
+    upcoming: '2026-10-20'
+  }
+  const keys = Object.keys(dates)
+  const seen = new Set()
+  for (let mask = 1; mask < 16; mask++) {
+    const chosen = keys.filter((_, i) => mask & (1 << i))
+    const { kind, categories, text } = buildFinancialMessage({
+      nome: 'Ana',
+      faturas: chosen.map((key) => ({ dataVencimento: dates[key], valor: 10 }))
+    }, ref)
+    assert.deepEqual(categories, chosen)
+    assert.equal(kind, chosen.length === 1 ? chosen[0] : 'mixed')
+    assert.equal(text.includes('protesto em cartório'), chosen.includes('notary'))
+    assert.equal(text.includes('Vencimento hoje'), chosen.includes('today'))
+    assert.equal(text.includes('desconsidere esta mensagem'),
+      chosen.includes('notary') || chosen.includes('overdue'))
+    seen.add(text)
+  }
+  assert.equal(seen.size, 15)
+})
+
+test('classifies the 3rd overdue day and due-today invoices', () => {
+  assert.equal(classifyInvoice('2026-10-11', '2026-10-14'), 'notary')
+  assert.equal(classifyInvoice('2026-10-12', '2026-10-14'), 'overdue')
+  assert.equal(classifyInvoice('2026-10-14', '2026-10-14'), 'today')
+  assert.equal(classifyInvoice('2026-10-15', '2026-10-14'), 'upcoming')
 })
 
 test('returns 207 and individual confirmations when only some sends fail', async (t) => {

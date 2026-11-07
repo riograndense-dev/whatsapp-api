@@ -83,6 +83,16 @@ export const sessionQrImageSchema = {
   }
 }
 
+export const sessionLogoutSchema = {
+  tags: ['session'],
+  summary: 'Desconecta o WhatsApp atual e apaga as credenciais da sessão',
+  description: 'Desvincula o aparelho no WhatsApp e remove as credenciais locais. Para conectar outro número, chame POST /reconnect e leia o novo QR Code.',
+  response: {
+    200: sessionStatusResponse,
+    ...commonErrors
+  }
+}
+
 export const sessionReconnectSchema = {
   tags: ['session'],
   summary: 'Solicita a reconexão da sessão de mensagens',

@@ -87,6 +87,20 @@ export class SessionService {
     }
   }
 
+  async logout() {
+    this.#clearReconnectTimer()
+    this.reconnectAttempt = 0
+
+    try {
+      await this.provider.logout()
+    } catch (error) {
+      throw new AppError(503, 'PROVIDER_UNAVAILABLE', 'Messaging provider logout failed', {
+        cause: error
+      })
+    }
+    return this.getStatus()
+  }
+
   canProcessMessages() {
     return this.getStatus().sendingEnabled
   }

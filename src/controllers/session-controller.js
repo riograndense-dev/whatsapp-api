@@ -19,6 +19,10 @@ export async function sessionQrImageController(request, reply) {
   return reply.type('image/png').send(image)
 }
 
+export async function sessionLogoutController(request) {
+  return request.server.sessionService.logout()
+}
+
 export async function sessionReconnectController(request, reply) {
   const status = await request.server.sessionService.reconnect()
   return reply.code(202).send(status)

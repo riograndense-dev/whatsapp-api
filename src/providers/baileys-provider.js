@@ -1,6 +1,10 @@
+import { readdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+
 import { MessagingProvider } from './messaging-provider.js'
 import { SessionFileLock } from './session-file-lock.js'
 
+const LOCK_FILE_NAME = '.session.lock'
 const TERMINAL_DISCONNECT_REASONS = new Set([401, 403, 411, 440, 500])
 
 function disconnectReason(error) {
@@ -105,6 +109,41 @@ export class BaileysProvider extends MessagingProvider {
       providerMessageId: result.key.id,
       sentAt: new Date().toISOString()
     }
+  }
+
+  async logout() {
+    const socket = this.socket
+    this.socket = null
+    this.#detachSocketListeners()
+
+    if (socket) {
+      // Unlinks this device on WhatsApp. If the socket is not open, the remote
+      // unlink is impossible, but local credentials are still wiped below.
+      try {
+        await socket.logout()
+      } catch (error) {
+        this.logger.warn({ code: error.code }, 'WhatsApp logout was not confirmed remotely')
+      }
+      try {
+        socket.end(new Error('Session logout'))
+      } catch (error) {
+        this.logger.warn({ code: error.code }, 'messaging socket did not close cleanly')
+      }
+    }
+
+    await this.#clearStoredCredentials()
+    this.qr = null
+    this.connectedAt = null
+    this.lastErrorCode = null
+    this.#setStatus('logged_out')
+    await this.lock.release()
+  }
+
+  async #clearStoredCredentials() {
+    const entries = await readdir(this.sessionDirectory).catch(() => [])
+    await Promise.all(entries
+      .filter((name) => name !== LOCK_FILE_NAME)
+      .map((name) => rm(join(this.sessionDirectory, name), { recursive: true, force: true })))
   }
 
   async disconnect() {
