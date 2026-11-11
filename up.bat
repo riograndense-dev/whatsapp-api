@@ -5,9 +5,9 @@ chcp 65001 >nul
 title Atualizador GitHub - Windows
 
 :: CONFIGURACOES
-set "REPO=C:\App\API"
+set "REPO=C:\App\whatsapp-api"
 set "BRANCH=main"
-set "SERVICO=FastAPI"
+set "SERVICO=WhatsAppAPI"
 
 :: CORES ANSI
 for /F %%a in ('echo prompt $E ^| cmd') do set "ESC=%%a"

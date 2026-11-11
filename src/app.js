@@ -30,7 +30,11 @@ export async function buildApp(options = {}) {
       disableRequestLogging: config.nodeEnv === 'test'
     }),
     requestIdHeader: 'x-request-id',
-    trustProxy: config.nodeEnv === 'production'
+    trustProxy: config.nodeEnv === 'production',
+    ajv: {
+      // Evita falsos negativos de ponto flutuante em multipleOf: 0.01 (ex.: 19.99)
+      customOptions: { multipleOfPrecision: 2 }
+    }
   })
 
   app.decorate('config', config)
