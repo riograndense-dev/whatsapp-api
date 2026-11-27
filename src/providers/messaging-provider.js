@@ -17,6 +17,19 @@ export class MessagingProvider extends EventEmitter {
     throw new Error('sendText() must be implemented by the provider')
   }
 
+  /**
+   * Envia um documento (ex.: PDF) com legenda opcional.
+   * document: { content: Buffer, fileName: string, mimetype: string, caption?: string }
+   */
+  async sendDocument(_phone, _document) {
+    throw new Error('sendDocument() must be implemented by the provider')
+  }
+
+  /** Número (somente dígitos) da conta vinculada, ou null se desconhecido. */
+  getAccountPhone() {
+    return null
+  }
+
   /** Encerra a sessão no WhatsApp e apaga as credenciais locais. */
   async logout() {
     throw new Error('logout() must be implemented by the provider')

@@ -1,29 +1,39 @@
-export function sessionStatusController(request) {
-  return request.server.sessionService.getStatus()
-}
-
-export async function sessionQrController(request, reply) {
+function disableCaching(reply) {
   reply.header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
   reply.header('Pragma', 'no-cache')
   reply.header('Expires', '0')
-  const imageUrl = `${request.server.config.publicBaseUrl}/api/v1/session/qr/image`
-  return request.server.sessionService.getQrCode(imageUrl)
 }
 
-export async function sessionQrImageController(request, reply) {
-  const { image, expiresAt } = await request.server.sessionService.getQrImage()
-  reply.header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
-  reply.header('Pragma', 'no-cache')
-  reply.header('Expires', '0')
-  reply.header('X-QR-Expires-At', expiresAt)
-  return reply.type('image/png').send(image)
-}
+/**
+ * Controladores de uma sessão de WhatsApp. Cada número (financeiro, COMARCA)
+ * tem o próprio SessionService e o próprio endereço público do QR.
+ */
+export function createSessionControllers({ getSessionService, qrImagePath }) {
+  return {
+    status(request) {
+      return getSessionService(request).getStatus()
+    },
 
-export async function sessionLogoutController(request) {
-  return request.server.sessionService.logout()
-}
+    async qr(request, reply) {
+      disableCaching(reply)
+      const imageUrl = `${request.server.config.publicBaseUrl}${qrImagePath}`
+      return getSessionService(request).getQrCode(imageUrl)
+    },
 
-export async function sessionReconnectController(request, reply) {
-  const status = await request.server.sessionService.reconnect()
-  return reply.code(202).send(status)
+    async qrImage(request, reply) {
+      const { image, expiresAt } = await getSessionService(request).getQrImage()
+      disableCaching(reply)
+      reply.header('X-QR-Expires-At', expiresAt)
+      return reply.type('image/png').send(image)
+    },
+
+    async logout(request) {
+      return getSessionService(request).logout()
+    },
+
+    async reconnect(request, reply) {
+      const status = await getSessionService(request).reconnect()
+      return reply.code(202).send(status)
+    }
+  }
 }

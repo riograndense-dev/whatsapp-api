@@ -101,6 +101,69 @@ Quando o estado for `awaiting_qr` e `qrAvailable` for `true`, busque o QR. Use `
 
 Não persista `qr` ou `qrDataUrl` no estado permanente, logs, analytics ou cache do navegador. O fluxo operacional completo está em [`qrcode_authentication.md`](qrcode_authentication.md).
 
+## Serviço COMARCA: envio de relatórios em PDF
+
+Tela separada para enviar relatórios em PDF, cada um para um celular. O remetente é **outro número de WhatsApp**, com sessão própria; trate-o como uma segunda conexão, com o seu próprio indicador de status e a sua própria tela de QR.
+
+Sessão (mesmo contrato e mesmos estados das rotas de `/api/v1/session`):
+
+- `GET /api/v1/comarca/session/status`
+- `GET /api/v1/comarca/session/qr` e `GET /api/v1/comarca/session/qr/image`
+- `POST /api/v1/comarca/session/logout`
+- `POST /api/v1/comarca/session/reconnect`
+
+A tela deve permitir adicionar e remover itens, cada um com um PDF (input de arquivo aceitando `application/pdf`), o celular do destinatário e uma legenda opcional. Leia o arquivo com `FileReader.readAsDataURL`; a API aceita a data URL diretamente em `pdfBase64`.
+
+```http
+POST /api/v1/comarca/reports/send
+Content-Type: application/json
+```
+
+```json
+{
+  "relatorios": [
+    {
+      "celular": "5555999999999",
+      "nomeArquivo": "relatorio-outubro.pdf",
+      "legenda": "Relatório de outubro",
+      "pdfBase64": "data:application/pdf;base64,JVBERi0xLjQK..."
+    }
+  ]
+}
+```
+
+Restrições:
+
+- `relatorios`: de 1 até 10 itens por padrão.
+- `celular`: mesmas regras do envio financeiro.
+- `nomeArquivo` (opcional): 5 a 120 caracteres, termina em `.pdf`, sem `/ \ : * ? " < > |`. Use o nome do arquivo escolhido.
+- `legenda` (opcional): até 1024 caracteres.
+- `pdfBase64`: PDF de até 5 MiB por padrão. Valide o tamanho no navegador antes de enviar.
+
+Resposta (`200` total, `207` parcial):
+
+```json
+{
+  "requested": 1,
+  "sent": 1,
+  "failed": 0,
+  "results": [
+    {
+      "index": 0,
+      "celular": "5555999999999",
+      "nomeArquivo": "relatorio-outubro.pdf",
+      "tamanhoBytes": 48213,
+      "status": "sent",
+      "providerMessageId": "ABCD1234",
+      "sentAt": "2026-10-14T18:30:00.000Z",
+      "errorCode": null
+    }
+  ]
+}
+```
+
+Erros específicos: `413 PDF_TOO_LARGE` e `422 INVALID_PDF` (destacar o item em `details[0].field`), `409 SENDER_CONFLICT` (o número da COMARCA é o mesmo do financeiro: peça para desconectar e vincular outro número) e `503` quando a sessão da COMARCA não está conectada. Desabilite o envio quando `sendingEnabled` da sessão COMARCA for `false`.
+
 ## Tratamento de erros
 
 Erros usam o formato:

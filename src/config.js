@@ -62,6 +62,16 @@ export function loadConfig(env = process.env) {
     throw new Error('Production requires MESSAGING_PROVIDER=baileys')
   }
 
+  const sessionDirectory = resolve(env.BAILEYS_AUTH_DIRECTORY ?? '.data/baileys-auth')
+  const comarcaSessionDirectory = resolve(
+    env.COMARCA_BAILEYS_AUTH_DIRECTORY ?? '.data/baileys-auth-comarca'
+  )
+  // Cada diretório guarda as credenciais de um único número de WhatsApp.
+  // O serviço COMARCA precisa de um remetente diferente do financeiro.
+  if (comarcaSessionDirectory === sessionDirectory) {
+    throw new Error('COMARCA_BAILEYS_AUTH_DIRECTORY must differ from BAILEYS_AUTH_DIRECTORY')
+  }
+
   return Object.freeze({
     serviceName: env.SERVICE_NAME ?? 'whatsapp-financial-api',
     nodeEnv,
@@ -79,13 +89,26 @@ export function loadConfig(env = process.env) {
     messaging: Object.freeze({
       provider,
       autoConnect: boolean(env.MESSAGING_AUTO_CONNECT ?? 'true', 'MESSAGING_AUTO_CONNECT'),
-      sessionDirectory: resolve(env.BAILEYS_AUTH_DIRECTORY ?? '.data/baileys-auth'),
+      sessionDirectory,
       qrTtlMs: integer(env.QR_TTL_MS ?? '20000', 'QR_TTL_MS', { min: 10000, max: 60000 }),
       reconnect: Object.freeze({
         baseDelayMs: integer(env.RECONNECT_BASE_DELAY_MS ?? '1000', 'RECONNECT_BASE_DELAY_MS', { min: 100 }),
         maxDelayMs: integer(env.RECONNECT_MAX_DELAY_MS ?? '30000', 'RECONNECT_MAX_DELAY_MS', { min: 100 }),
         maxAttempts: integer(env.RECONNECT_MAX_ATTEMPTS ?? '10', 'RECONNECT_MAX_ATTEMPTS', { min: 0 })
       })
+    }),
+    comarca: Object.freeze({
+      sessionDirectory: comarcaSessionDirectory,
+      maxReportsPerRequest: integer(
+        env.COMARCA_MAX_REPORTS_PER_REQUEST ?? '10',
+        'COMARCA_MAX_REPORTS_PER_REQUEST',
+        { min: 1, max: 50 }
+      ),
+      maxPdfBytes: integer(
+        env.COMARCA_MAX_PDF_BYTES ?? String(5 * 1024 * 1024),
+        'COMARCA_MAX_PDF_BYTES',
+        { min: 1024, max: 50 * 1024 * 1024 }
+      )
     }),
     rateLimit: Object.freeze({
       max: integer(env.RATE_LIMIT_MAX ?? '100', 'RATE_LIMIT_MAX', { min: 1 }),

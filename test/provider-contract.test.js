@@ -4,9 +4,50 @@ import { test } from 'node:test'
 import { MessagingProvider } from '../src/providers/messaging-provider.js'
 import { BaileysProvider } from '../src/providers/baileys-provider.js'
 
-test('messaging provider contract is text-only', () => {
+test('messaging provider contract supports text and documents', () => {
   assert.equal(typeof MessagingProvider.prototype.sendText, 'function')
-  assert.equal('sendDocument' in MessagingProvider.prototype, false)
+  assert.equal(typeof MessagingProvider.prototype.sendDocument, 'function')
+  assert.equal(new MessagingProvider().getAccountPhone(), null)
+})
+
+test('Baileys provider sends a PDF document to the WhatsApp JID', async () => {
+  const calls = []
+  const provider = new BaileysProvider({
+    sessionDirectory: '.data/test-unused',
+    qrTtlMs: 60000,
+    logger: { warn() {}, child() { return this } }
+  })
+  provider.status = 'connected'
+  provider.socket = {
+    user: { id: '5555911111111:7@s.whatsapp.net' },
+    async onWhatsApp(phone) {
+      return [{ jid: `${phone}@s.whatsapp.net`, exists: true }]
+    },
+    async sendMessage(jid, content) {
+      calls.push({ jid, content })
+      return { key: { id: 'provider-doc-1' } }
+    }
+  }
+  const content = Buffer.from('%PDF-1.4 test')
+
+  const confirmation = await provider.sendDocument('5555999999999', {
+    content,
+    fileName: 'relatorio.pdf',
+    mimetype: 'application/pdf',
+    caption: 'Relatório mensal'
+  })
+
+  assert.deepEqual(calls, [{
+    jid: '5555999999999@s.whatsapp.net',
+    content: {
+      document: content,
+      fileName: 'relatorio.pdf',
+      mimetype: 'application/pdf',
+      caption: 'Relatório mensal'
+    }
+  }])
+  assert.equal(confirmation.providerMessageId, 'provider-doc-1')
+  assert.equal(provider.getAccountPhone(), '5555911111111')
 })
 
 test('Baileys provider sends text to the normalized WhatsApp JID', async () => {

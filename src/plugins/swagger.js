@@ -15,7 +15,8 @@ export async function registerSwagger(app, config) {
       tags: [
         { name: 'system', description: 'Estado operacional do serviço' },
         { name: 'session', description: 'Sessão do provedor de mensagens' },
-        { name: 'messages', description: 'Envio de mensagens financeiras de texto' }
+        { name: 'messages', description: 'Envio de mensagens financeiras de texto' },
+        { name: 'comarca', description: 'Serviço COMARCA: sessão própria e envio de relatórios em PDF' }
       ]
     }
   })

@@ -30,12 +30,12 @@ O arquivo `.env.production` é ignorado pelo Git e não deve ser enviado para re
 O container executa com usuário não privilegiado de UID `1000`:
 
 ```bash
-mkdir -p data/baileys-auth
+mkdir -p data/baileys-auth data/baileys-auth-comarca
 sudo chown -R 1000:1000 data
-chmod 700 data data/baileys-auth
+chmod 700 data data/baileys-auth data/baileys-auth-comarca
 ```
 
-Esse diretório contém as credenciais da conta. Inclua-o em backups criptografados e restrinja o acesso ao usuário responsável pelo serviço.
+Esses diretórios contêm as credenciais das duas contas de WhatsApp: `baileys-auth` para o serviço financeiro e `baileys-auth-comarca` para o serviço COMARCA. Inclua-o em backups criptografados e restrinja o acesso ao usuário responsável pelo serviço.
 
 ## 3. Subir o serviço
 
@@ -69,6 +69,8 @@ whatsapp-api.seudominio.com {
     reverse_proxy 127.0.0.1:3000
 }
 ```
+
+A rota `POST /api/v1/comarca/reports/send` recebe PDFs em base64 e aceita corpos bem maiores que 1 MB (cerca de 70 MB com os limites padrão). O Caddy não limita o corpo por padrão; no Nginx, ajuste `client_max_body_size` (por exemplo, `client_max_body_size 80m;`).
 
 O valor de `PUBLIC_BASE_URL` deve ser exatamente o endereço HTTPS configurado no proxy. Libere externamente apenas as portas 80 e 443; mantenha a porta 3000 restrita ao próprio servidor.
 

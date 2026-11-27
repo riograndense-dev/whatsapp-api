@@ -1,8 +1,10 @@
 import { MessagingProvider } from './messaging-provider.js'
 
 export class MockProvider extends MessagingProvider {
-  constructor({ failPhones = [] } = {}) {
+  constructor({ failPhones = [], accountPhone = null } = {}) {
     super()
+    this.accountPhone = accountPhone
+    this.sentDocuments = []
     this.status = 'disconnected'
     this.connectedAt = null
     this.failPhones = new Set(failPhones)
@@ -27,6 +29,22 @@ export class MockProvider extends MessagingProvider {
   }
 
   async sendText(phone, text) {
+    const confirmation = this.#confirm(phone, this.sentMessages.length)
+    this.sentMessages.push({ phone, text, ...confirmation })
+    return confirmation
+  }
+
+  async sendDocument(phone, document) {
+    const confirmation = this.#confirm(phone, this.sentDocuments.length, 'mock-doc')
+    this.sentDocuments.push({ phone, ...document, ...confirmation })
+    return confirmation
+  }
+
+  getAccountPhone() {
+    return this.status === 'connected' ? this.accountPhone : null
+  }
+
+  #confirm(phone, count, prefix = 'mock') {
     if (this.status !== 'connected') {
       const error = new Error('Mock provider is disconnected')
       error.code = 'PROVIDER_DISCONNECTED'
@@ -37,12 +55,10 @@ export class MockProvider extends MessagingProvider {
       error.code = 'MOCK_SEND_FAILED'
       throw error
     }
-    const confirmation = {
-      providerMessageId: `mock-${this.sentMessages.length + 1}`,
+    return {
+      providerMessageId: `${prefix}-${count + 1}`,
       sentAt: new Date().toISOString()
     }
-    this.sentMessages.push({ phone, text, ...confirmation })
-    return confirmation
   }
 
   async logout() {

@@ -84,6 +84,25 @@ export class BaileysProvider extends MessagingProvider {
   }
 
   async sendText(phone, text) {
+    return this.#send(phone, { text })
+  }
+
+  async sendDocument(phone, { content, fileName, mimetype, caption }) {
+    return this.#send(phone, {
+      document: content,
+      fileName,
+      mimetype,
+      ...(caption && { caption })
+    })
+  }
+
+  getAccountPhone() {
+    // Ex.: "5555999999999:12@s.whatsapp.net" -> "5555999999999"
+    const id = this.socket?.user?.id
+    return id ? id.split(/[:@]/)[0] : null
+  }
+
+  async #send(phone, content) {
     if (this.status !== 'connected' || !this.socket) {
       const error = new Error('Baileys provider is disconnected')
       error.code = 'PROVIDER_DISCONNECTED'
@@ -98,7 +117,7 @@ export class BaileysProvider extends MessagingProvider {
       throw error
     }
 
-    const result = await this.socket.sendMessage(recipient.jid, { text })
+    const result = await this.socket.sendMessage(recipient.jid, content)
     if (!result?.key?.id) {
       const error = new Error('WhatsApp did not confirm the message submission')
       error.code = 'SEND_NOT_CONFIRMED'

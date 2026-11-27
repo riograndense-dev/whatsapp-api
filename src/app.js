@@ -5,10 +5,12 @@ import { loadConfig } from './config.js'
 import { registerErrorHandlers } from './plugins/errors.js'
 import { registerSwagger } from './plugins/swagger.js'
 import { createMessagingProvider } from './providers/provider-factory.js'
+import comarcaRoutes from './routes/comarca.js'
 import messageRoutes from './routes/message.js'
 import sessionRoutes from './routes/session.js'
 import systemRoutes from './routes/system.js'
 import { MessageService } from './services/message-service.js'
+import { ReportService } from './services/report-service.js'
 import { SessionService } from './services/session-service.js'
 
 export async function buildApp(options = {}) {
@@ -51,15 +53,41 @@ export async function buildApp(options = {}) {
     clock: options.clock
   })
 
+  // Serviço COMARCA: número de WhatsApp próprio, com credenciais em outro diretório.
+  const comarcaLogger = app.log.child({ session: 'comarca' })
+  const comarcaProvider = options.comarcaProvider ?? await createMessagingProvider(
+    config,
+    comarcaLogger,
+    { sessionDirectory: config.comarca.sessionDirectory }
+  )
+  const comarcaSessionService = new SessionService({
+    provider: comarcaProvider,
+    config,
+    logger: comarcaLogger
+  })
+  const reportService = new ReportService({
+    provider: comarcaProvider,
+    conflictingProviders: [messagingProvider],
+    maxPdfBytes: config.comarca.maxPdfBytes,
+    logger: comarcaLogger
+  })
+
   app.decorate('messagingProvider', messagingProvider)
   app.decorate('sessionService', sessionService)
   app.decorate('messageService', messageService)
+  app.decorate('comarcaProvider', comarcaProvider)
+  app.decorate('comarcaSessionService', comarcaSessionService)
+  app.decorate('reportService', reportService)
   app.readinessChecks.set(
     'messaging',
     () => messagingProvider.getStatus().status === 'connected'
   )
-  app.addHook('onReady', () => sessionService.start())
-  app.addHook('onClose', () => sessionService.stop())
+  app.addHook('onReady', async () => {
+    await Promise.all([sessionService.start(), comarcaSessionService.start()])
+  })
+  app.addHook('onClose', async () => {
+    await Promise.all([sessionService.stop(), comarcaSessionService.stop()])
+  })
 
   await app.register(rateLimit, {
     global: true,
@@ -70,6 +98,7 @@ export async function buildApp(options = {}) {
   await app.register(systemRoutes)
   await app.register(sessionRoutes, { prefix: '/api/v1/session' })
   await app.register(messageRoutes, { prefix: '/api/v1/messages' })
+  await app.register(comarcaRoutes, { prefix: '/api/v1/comarca' })
 
   return app
 }

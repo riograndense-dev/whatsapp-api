@@ -62,6 +62,34 @@ A API valida todo o lote antes do primeiro envio. Cada cliente recebe exatamente
 - `422` para celular ou dados inválidos;
 - `503` quando a conexão do provedor não está disponível.
 
+## Serviço COMARCA: relatórios em PDF
+
+O serviço COMARCA envia relatórios em PDF, cada um para o seu destinatário, por **outro número de WhatsApp**, com sessão própria:
+
+- `GET /api/v1/comarca/session/status`, `GET /api/v1/comarca/session/qr`, `GET /api/v1/comarca/session/qr/image`, `POST /api/v1/comarca/session/logout` e `POST /api/v1/comarca/session/reconnect` funcionam como as rotas de `/api/v1/session`, mas para o número da COMARCA.
+- As credenciais ficam em `COMARCA_BAILEYS_AUTH_DIRECTORY`, que precisa ser diferente de `BAILEYS_AUTH_DIRECTORY`.
+- Se o mesmo número for vinculado às duas sessões, o envio de relatórios é recusado com `409 SENDER_CONFLICT`.
+
+`POST /api/v1/comarca/reports/send`
+
+```json
+{
+  "relatorios": [
+    {
+      "celular": "5555999999999",
+      "nomeArquivo": "relatorio-outubro.pdf",
+      "legenda": "Relatório de outubro",
+      "pdfBase64": "JVBERi0xLjQK..."
+    }
+  ]
+}
+```
+
+- `pdfBase64` aceita base64 puro ou data URL (`data:application/pdf;base64,...`); o conteúdo precisa começar com `%PDF-`.
+- `nomeArquivo` e `legenda` são opcionais. Sem nome, o arquivo é enviado como `relatorio-N.pdf`.
+- Limites: `COMARCA_MAX_REPORTS_PER_REQUEST` (padrão 10) itens e `COMARCA_MAX_PDF_BYTES` (padrão 5 MiB) por PDF.
+- O lote inteiro é validado antes do primeiro envio. Respostas: `200`, `207` (parcial), `413 PDF_TOO_LARGE`, `422 INVALID_PHONE`/`INVALID_PDF`, `409 SENDER_CONFLICT`, `503` com a sessão COMARCA desconectada.
+
 Swagger UI: `http://localhost:3000/docs`.
 
 O contrato destinado ao frontend está em [`docs/frontend_context.md`](docs/frontend_context.md).
