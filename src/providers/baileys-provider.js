@@ -11,6 +11,29 @@ const LOCK_FILE_NAME = '.session.lock'
 const SESSION_INVALIDATED_REASONS = new Set([401, 403, 411, 500])
 // Another client took over this session: reconnecting would just fight it.
 const TERMINAL_DISCONNECT_REASONS = new Set([440])
+// WhatsApp rejects outdated web client versions with 405 before emitting a QR.
+// The version bundled with Baileys goes stale, so the current one is fetched
+// and cached for a while; on failure Baileys' bundled default is used.
+const WA_VERSION_TTL_MS = 6 * 60 * 60 * 1000
+let cachedWaVersion = null
+
+async function resolveWaVersion(baileys, logger) {
+  if (cachedWaVersion && Date.now() - cachedWaVersion.fetchedAt < WA_VERSION_TTL_MS) {
+    return cachedWaVersion.version
+  }
+
+  const { version, isLatest, error } = await baileys.fetchLatestWaWebVersion({
+    signal: AbortSignal.timeout(10000)
+  })
+  if (!isLatest) {
+    logger.warn({ err: error?.message }, 'could not fetch the current WhatsApp Web version; using the bundled one')
+    return cachedWaVersion?.version
+  }
+
+  cachedWaVersion = { version, fetchedAt: Date.now() }
+  logger.info({ version: version.join('.') }, 'using current WhatsApp Web version')
+  return version
+}
 
 function disconnectReason(error) {
   return error?.output?.statusCode ?? error?.statusCode ?? 'CONNECTION_CLOSED'
@@ -47,7 +70,9 @@ export class BaileysProvider extends MessagingProvider {
       const baileys = await import('@whiskeysockets/baileys')
       const { state, saveCreds } = await baileys.useMultiFileAuthState(this.sessionDirectory)
       const providerLogger = this.logger.child({ component: 'baileys' }, { level: 'silent' })
+      const version = await resolveWaVersion(baileys, this.logger)
       const socket = baileys.default({
+        ...(version && { version }),
         auth: state,
         logger: providerLogger,
         // Keep Baileys' rotation interval aligned with the expiry exposed by
