@@ -67,3 +67,29 @@ test('session service reconnects after a transient initial failure', async (t) =
   assert.equal(service.getStatus().status, 'connected')
   assert.equal(service.getStatus().reconnectAttempt, 0)
 })
+
+test('session service starts a new pairing after logout', async (t) => {
+  const provider = new FlakyProvider()
+  provider.attempts = 1
+  provider.logout = async function () {
+    this.status = 'logged_out'
+    this.emit('status', this.getStatus())
+  }
+  const config = loadConfig({
+    NODE_ENV: 'test',
+    MESSAGING_PROVIDER: 'mock',
+    MESSAGING_AUTO_CONNECT: 'true',
+    RECONNECT_BASE_DELAY_MS: '100',
+    RECONNECT_MAX_DELAY_MS: '100'
+  })
+  const service = new SessionService({ provider, config, logger: quietLogger })
+  t.after(() => service.stop())
+
+  await service.start()
+  const status = await service.logout()
+  assert.equal(status.status, 'logged_out')
+  assert.ok(status.nextReconnectAt)
+
+  await new Promise((resolve) => setTimeout(resolve, 160))
+  assert.equal(service.getStatus().status, 'connected')
+})

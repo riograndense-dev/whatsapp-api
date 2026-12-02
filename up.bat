@@ -14,7 +14,7 @@ for /F %%a in ('echo prompt $E ^| cmd') do set "ESC=%%a"
 
 echo.
 echo %ESC%[96m========================================%ESC%[0m
-echo         ATUALIZADOR GITHUB
+echo         ATUALIZADOR WHATSAPP SERVICE
 echo %ESC%[96m========================================%ESC%[0m
 echo.
 
@@ -22,17 +22,22 @@ echo.
 cd /d "%REPO%" || goto erro
 
 :: BAIXAR ATUALIZACOES
-echo %ESC%[33m[1/3] Buscando atualizacoes...%ESC%[0m
+echo %ESC%[33m[1/4] Buscando atualizacoes...%ESC%[0m
 git pull --ff-only origin %BRANCH%
 if errorlevel 1 goto erro
 
 :: PARAR SERVICO
-echo %ESC%[33m[2/3] Parando %SERVICO%...%ESC%[0m
+echo %ESC%[33m[2/4] Parando %SERVICO%...%ESC%[0m
 net stop "%SERVICO%"
 if errorlevel 1 goto erro
 
+:: EXCLUIR PASTA .data
+echo %ESC%[33m[3/4] Excluindo pasta .data...%ESC%[0m
+rmdir /s /q ".data"
+if errorlevel 1 goto erro
+
 :: INICIAR SERVICO
-echo %ESC%[33m[3/3] Iniciando %SERVICO%...%ESC%[0m
+echo %ESC%[33m[4/4] Iniciando %SERVICO%...%ESC%[0m
 net start "%SERVICO%"
 if errorlevel 1 goto erro
 

@@ -5,7 +5,12 @@ import { MessagingProvider } from './messaging-provider.js'
 import { SessionFileLock } from './session-file-lock.js'
 
 const LOCK_FILE_NAME = '.session.lock'
-const TERMINAL_DISCONNECT_REASONS = new Set([401, 403, 411, 440, 500])
+// The stored credentials are no longer accepted by WhatsApp (logged out on the
+// phone, banned/forbidden, multi-device mismatch, bad session). They must be
+// wiped so the next connection starts a fresh pairing and emits a new QR.
+const SESSION_INVALIDATED_REASONS = new Set([401, 403, 411, 500])
+// Another client took over this session: reconnecting would just fight it.
+const TERMINAL_DISCONNECT_REASONS = new Set([440])
 
 function disconnectReason(error) {
   return error?.output?.statusCode ?? error?.statusCode ?? 'CONNECTION_CLOSED'
@@ -24,12 +29,16 @@ export class BaileysProvider extends MessagingProvider {
     this.connectedAt = null
     this.qr = null
     this.lastErrorCode = null
+    this.credentialsCleanup = null
   }
 
   async connect() {
     if (this.status === 'connected' || this.status === 'connecting' || this.status === 'awaiting_qr') {
       return this.getStatus()
     }
+
+    // A previous invalidated session may still be wiping its credentials.
+    if (this.credentialsCleanup) await this.credentialsCleanup
 
     await this.lock.acquire()
     this.#setStatus('connecting')
@@ -210,17 +219,35 @@ export class BaileysProvider extends MessagingProvider {
 
     if (update.connection === 'close') {
       const reason = disconnectReason(update.lastDisconnect?.error)
+      const sessionInvalidated = SESSION_INVALIDATED_REASONS.has(reason)
       const reconnectable = !TERMINAL_DISCONNECT_REASONS.has(reason)
 
-      this.logger.warn({ reason, reconnectable }, 'WhatsApp connection closed')
+      this.logger.warn({ reason, reconnectable, sessionInvalidated }, 'WhatsApp connection closed')
 
       this.lastErrorCode = reason
       this.connectedAt = null
       this.qr = null
       this.socket = null
       this.#detachSocketListeners()
-      this.#setStatus(reason === 401 ? 'logged_out' : 'disconnected')
-      this.emit('disconnected', { reconnectable, reason })
+      this.#setStatus(sessionInvalidated ? 'logged_out' : 'disconnected')
+
+      if (!sessionInvalidated) {
+        this.emit('disconnected', { reconnectable, reason })
+        return
+      }
+
+      // Only signal the reconnect once the old credentials are gone, otherwise
+      // the new socket would reuse them and be rejected again instead of
+      // generating a QR code.
+      const cleanup = this.#clearStoredCredentials()
+        .catch((error) => {
+          this.logger.error({ code: error.code }, 'failed to clear invalidated WhatsApp credentials')
+        })
+        .finally(() => {
+          if (this.credentialsCleanup === cleanup) this.credentialsCleanup = null
+          this.emit('disconnected', { reconnectable, reason, sessionInvalidated })
+        })
+      this.credentialsCleanup = cleanup
     }
   }
 

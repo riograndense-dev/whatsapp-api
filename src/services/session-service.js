@@ -98,6 +98,10 @@ export class SessionService {
         cause: error
       })
     }
+
+    // Start a fresh pairing so a new QR code becomes available without a
+    // manual reconnect. The response still reports the logged out state.
+    if (this.config.messaging.autoConnect) this.#scheduleReconnect()
     return this.getStatus()
   }
 
@@ -120,6 +124,10 @@ export class SessionService {
       this.reconnectAttempt = 0
       this.#clearReconnectTimer()
     } else if (status.status === 'awaiting_qr') {
+      // The socket is healthy and waiting for the operator. Reset the attempt
+      // counter so an unscanned QR that times out keeps being regenerated
+      // instead of exhausting the reconnect budget.
+      this.reconnectAttempt = 0
       this.#clearReconnectTimer()
     }
   }
