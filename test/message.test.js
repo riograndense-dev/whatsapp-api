@@ -185,6 +185,8 @@ test('returns 503 without sending when provider is disconnected', async (t) => {
 
   assert.equal(response.statusCode, 503)
   assert.equal(response.json().code, 'PROVIDER_UNAVAILABLE')
+  assert.notEqual(response.json().message, 'Internal server error')
+  assert.equal(response.json().details[0].sessionStatus, 'disconnected')
   assert.equal(provider.sentMessages.length, 0)
 })
 

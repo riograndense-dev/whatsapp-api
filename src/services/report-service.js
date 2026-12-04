@@ -39,8 +39,11 @@ export class ReportService {
   }
 
   async sendReports(reports) {
-    if (this.provider.getStatus().status !== 'connected') {
-      throw new AppError(503, 'PROVIDER_UNAVAILABLE', 'WhatsApp COMARCA provider is not connected')
+    const { status, qrAvailable, lastErrorCode } = this.provider.getStatus()
+    if (status !== 'connected') {
+      throw new AppError(503, 'PROVIDER_UNAVAILABLE',
+        'WhatsApp COMARCA não está conectado; verifique GET /api/v1/comarca/session/status ou escaneie o QR em /api/v1/comarca/session/qr',
+        { details: [{ sessionStatus: status, qrAvailable, lastErrorCode }] })
     }
     this.#assertDistinctSender()
 

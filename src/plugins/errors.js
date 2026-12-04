@@ -1,3 +1,5 @@
+import { AppError } from '../utils/app-error.js'
+
 export const errorResponseSchema = {
   type: 'object',
   required: ['statusCode', 'code', 'message', 'requestId'],
@@ -26,7 +28,11 @@ export function registerErrorHandlers(app) {
   app.setErrorHandler((error, request, reply) => {
     const isValidationError = Array.isArray(error.validation)
     const statusCode = isValidationError ? 400 : (error.statusCode ?? 500)
-    const publicMessage = statusCode >= 500 ? 'Internal server error' : error.message
+    // AppError carries a deliberate, safe message (e.g. provider not connected);
+    // only unexpected errors are masked.
+    const publicMessage = statusCode >= 500 && !(error instanceof AppError)
+      ? 'Internal server error'
+      : error.message
     const code = isValidationError
       ? 'VALIDATION_ERROR'
       : (error.code ?? (statusCode === 429 ? 'RATE_LIMITED' : 'INTERNAL_ERROR'))

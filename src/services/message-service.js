@@ -73,8 +73,11 @@ export class MessageService {
   }
 
   async sendToClients(clients) {
-    if (this.provider.getStatus().status !== 'connected') {
-      throw new AppError(503, 'PROVIDER_UNAVAILABLE', 'WhatsApp provider is not connected')
+    const { status, qrAvailable, lastErrorCode } = this.provider.getStatus()
+    if (status !== 'connected') {
+      throw new AppError(503, 'PROVIDER_UNAVAILABLE',
+        'WhatsApp não está conectado; verifique GET /api/v1/session/status ou escaneie o QR em /api/v1/session/qr',
+        { details: [{ sessionStatus: status, qrAvailable, lastErrorCode }] })
     }
 
     const referenceDate = currentDateInTimeZone(this.timeZone, this.clock())

@@ -140,9 +140,14 @@ export class SessionService {
 
   #scheduleReconnect() {
     const { maxAttempts, baseDelayMs, maxDelayMs } = this.config.messaging.reconnect
-    if (this.stopping || this.reconnectTimer || this.reconnectAttempt >= maxAttempts) return
+    if (this.stopping || this.reconnectTimer || maxAttempts === 0) return
 
-    const delay = computeBackoff(this.reconnectAttempt, baseDelayMs, maxDelayMs)
+    // After the backoff attempts are used up keep retrying at the maximum
+    // delay: giving up would leave sends failing with 503 until a manual
+    // reconnect, e.g. after a network outage longer than a few minutes.
+    const delay = this.reconnectAttempt < maxAttempts
+      ? computeBackoff(this.reconnectAttempt, baseDelayMs, maxDelayMs)
+      : maxDelayMs
     this.reconnectAttempt += 1
     this.nextReconnectAt = new Date(Date.now() + delay).toISOString()
     this.logger.warn({ attempt: this.reconnectAttempt, delay }, 'messaging provider reconnect scheduled')
